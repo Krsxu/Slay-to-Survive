@@ -2,6 +2,7 @@ extends Node2D
 
 const Game = preload("res://watch.gd")
 const ART = preload("res://assets/dungeon.png")
+const WINDBLADE_GUARD = preload("res://assets/windblade-guard.png")
 const UI_SMALL = preload("res://assets/kenney/ui-small.png")
 const UI_LARGE = preload("res://assets/kenney/ui-large.png")
 const TORNADO = preload("res://assets/pixor/tornado-selout-48.png")
@@ -17,14 +18,12 @@ const VIEW := Vector2(640, 384)
 const PAPER := Color("#eef3f0")
 const GRAY := Color("#a5b5c8")
 const TEAL := Color("#8cf5e2")
+const GUARD := Color("#f4d6a1")
 const GOLD := Color("#ffc584")
 const RED := Color("#fb846f")
 const RING_TILE := Rect2(352, 96, 64, 64)
 const UPGRADE_ICONS := [8, 16, 54, 78, 76, 55]
-const FLOOR := [
-	Vector2(16, 64), Vector2(32, 64), Vector2(48, 64), Vector2(16, 80),
-	Vector2(32, 80), Vector2(48, 80), Vector2(16, 96), Vector2(32, 96),
-]
+const COURT = preload("res://assets/windcourt.png")
 
 @onready var game := get_parent() as Game
 var camera := Vector2.ZERO
@@ -86,25 +85,21 @@ func _draw() -> void:
 		var direction := game.player.direction_to(game.boss.pos)
 		var distance := minf(296.0 / maxf(absf(direction.x), 0.001), 120.0 / maxf(absf(direction.y), 0.001))
 		icon(8, Game.HERO_SCREEN + direction * distance, 21.0, GOLD, direction.angle() + PI / 2.0)
-	if game.elapsed == 0.0:
-		text(Game.HERO_SCREEN + Vector2(0, 33), "移动后怪潮开始", 12, PAPER, true)
-	draw_hud()
 	if game.phase != Game.Phase.PLAY:
 		draw_overlay()
+	elif game.elapsed == 0.0:
+		text(Vector2(320, 138), "长风", 28, PAPER, true)
+		text(Vector2(320, 238), "WASD / 方向键 移动　　空格 突进（满风时环风）", 12, PAPER, true)
+	else:
+		draw_hud()
 
 
 func draw_floor() -> void:
-	var origin := Vector2i((camera / 16).floor())
-	for row in 25:
-		for col in 41:
-			var cell := origin + Vector2i(col, row)
-			var noise := posmod(cell.x * 47 + cell.y * 23 + cell.x * cell.y * 11, 83)
-			var source: Vector2 = FLOOR[0 if noise > 25 else noise % FLOOR.size()]
-			var at := Vector2(cell) * 16 - camera
-			var tint := Color("#788199") if noise % 6 != 0 else Color("#8992a8")
-			draw_texture_rect_region(ART, Rect2(at, Vector2(16, 16)), Rect2(source, Vector2(16, 16)), tint)
-			if posmod(cell.x, 16) == 0 and posmod(cell.y, 11) == 0:
-				sprite(at + Vector2(8, 12), Vector2(288, 432), Vector2(16, 16), Color("#63748b"))
+	var size := COURT.get_size()
+	var origin := -(camera + Vector2(320, 224)).posmodv(size)
+	for y in range(int(origin.y), int(VIEW.y), int(size.y)):
+		for x in range(int(origin.x), int(VIEW.x), int(size.x)):
+			draw_texture(COURT, Vector2(x, y))
 
 
 func draw_gem(gem: Game.Gem) -> void:
@@ -127,7 +122,10 @@ func draw_foe(foe: Game.Foe) -> void:
 	match foe.kind:
 		Game.Kind.ARCHER:
 			source = Vector2(432 + frame * 16, 40)
-			tint = Color("#f5cb97") if foe.skill > 0.36 else RED
+			tint = Color("#f5cb97")
+			if foe.bow_draw_left > 0.0:
+				source.x = 432
+				tint = RED
 		Game.Kind.ELITE:
 			size = Vector2(16, 23)
 			source = Vector2(432 + frame * 16, 273)
@@ -146,7 +144,17 @@ func draw_foe(foe: Game.Foe) -> void:
 	var facing := -1.0 if foe.aim.x < 0 else 1.0
 	sprite(at + Vector2(0, 1 - lift), source, size, tint, facing)
 	if foe.kind == Game.Kind.ARCHER:
-		sprite(at + Vector2(6 * facing, -lift), Vector2(289, 195), Vector2(14, 26), tint, facing, 0.55)
+		if foe.bow_draw_left > 0.0:
+			var pull := 1.0 - foe.bow_draw_left / Game.BOW_DRAW_TIME
+			draw_set_transform(at, foe.aim.angle())
+			var nock := Vector2(3 - roundf(5 * pull), 0)
+			draw_polyline(PackedVector2Array([Vector2(5, -9), Vector2(9, -5), Vector2(11, 0), Vector2(9, 5), Vector2(5, 9)]), GOLD, 2)
+			draw_polyline(PackedVector2Array([Vector2(5, -9), nock, Vector2(5, 9)]), PAPER)
+			draw_line(nock, Vector2(17, 0), PAPER)
+			draw_colored_polygon(PackedVector2Array([Vector2(20, 0), Vector2(15, -2), Vector2(15, 2)]), RED)
+			draw_set_transform(Vector2.ZERO)
+		else:
+			sprite(at + Vector2(6 * facing, -lift), Vector2(289, 195), Vector2(14, 26), tint, facing, 0.55)
 	if foe.kind == Game.Kind.ELITE:
 		bar(Rect2(at + Vector2(-9, -26 - lift), Vector2(18, 4)), float(foe.hp) / foe.max_hp, 73)
 
@@ -161,19 +169,23 @@ func draw_hero() -> void:
 	var x := 192 if game.moving else 128
 	var flip := -1.0 if game.facing.x < 0.0 else 1.0
 	var airborne := 13.0 if game.ultimate_left > 0.0 else 0.0
-	sprite(at + Vector2(0, 2 - airborne), Vector2(x + frame * 16, 4), Vector2(16, 28), tint, flip, 1.3)
+	var feet := at + Vector2(0, 2 - airborne)
 	if game.shield_charge >= Game.SHIELD_DISTANCE:
-		sprite_frame(UI_LARGE, RING_TILE, at - Vector2(0, 9), Vector2(40, 40), Color(TEAL, 0.67))
-	for index in 2:
-		var fill := TEAL if game.wind_stacks > index else Color("#535c70")
-		icon(53, at + Vector2(-5 + index * 10, 11), 12.0, fill)
+		sprite_frame(WINDBLADE_GUARD, Rect2(96, 0, 32, 32), feet - Vector2(0, 10), Vector2(32, 32))
+	sprite(feet, Vector2(x + frame * 16, 4), Vector2(16, 28), tint, flip, 1.3)
+	draw_set_transform(feet, 0.0, Vector2(flip, 1.0))
+	draw_texture_rect_region(WINDBLADE_GUARD, Rect2(1, -33, 32, 32), Rect2(game.wind_stacks * 32, 0, 32, 32))
+	draw_set_transform(Vector2.ZERO)
 
 
 func draw_shot(shot: Game.Shot) -> void:
 	var at: Vector2 = shot.pos - camera
 	var direction := shot.vel.normalized()
 	if not shot.wind:
-		sprite_frame(ART, Rect2(324, 202, 7, 21), at, Vector2(7, 18), GOLD, direction.angle() + PI / 2.0)
+		draw_set_transform(at, direction.angle())
+		draw_line(Vector2(-9, 0), Vector2(4, 0), PAPER)
+		draw_colored_polygon(PackedVector2Array([Vector2(7, 0), Vector2(2, -2), Vector2(2, 2)]), RED)
+		draw_set_transform(Vector2.ZERO)
 		return
 	var frame := floori((1.4 - shot.life) * 14.0) % 6
 	var side := posmod(roundi((PI / 2.0 - direction.angle()) / (PI / 4.0)), 8)
@@ -196,8 +208,7 @@ func draw_effect(fx: Game.Effect) -> void:
 			animate(SLAM, Vector2(288, 208), 39, progress * 0.77, at - Vector2(0, 22), Vector2(155, 112), RED)
 		&"shield":
 			if progress < 0.65:
-				animate(SHIELD, Vector2(148, 104), 14, progress / 0.65, at - Vector2(0, 10), Vector2(88, 62))
-			text(at - Vector2(0, 36 + progress * 11.0), "护盾挡伤", 11, Color(TEAL, 1.0 - progress * 0.75), true)
+				animate(SHIELD, Vector2(148, 104), 14, progress / 0.65, at - Vector2(0, 10), Vector2(88, 62), GUARD)
 		&"hurt", &"fall":
 			var tint := RED if fx.type == &"hurt" else Color("#dde3fa")
 			animate(SPARK, Vector2(136, 80), 7, progress, at, Vector2(59, 35), tint)
@@ -215,57 +226,45 @@ func draw_effect(fx: Game.Effect) -> void:
 				var t := progress * 1.45 - index * 0.2
 				if t >= 0.0 and t < 1.0:
 					animate(DOUBLE_SLASH, Vector2(164, 108), 11, t, at, Vector2(3.15, 2.25) * fx.radius, Color("#c4edff"), index * TAU / 3.0)
-			text(at + Vector2(0, -36), "断空", 21, TEAL, true)
-		&"boss_arrives":
-			draw_style_box(panel, Rect2(219, 76, 202, 38))
-			text(Vector2(320, 101), "首领  ·  裂脊守卫", 16, GOLD, true)
 
 
 func draw_hud() -> void:
-	draw_style_box(panel, Rect2(3, 2, 634, 57))
-	text(Vector2(16, 34), "长风", 26, PAPER)
-	text(Vector2(78, 33), "GALEBOUND", 10, TEAL)
-	text(Vector2(181, 22), "生命  %d / %d" % [game.hp, game.max_hp], 11, PAPER)
-	bar(Rect2(181, 31, 104, 8), float(game.hp) / game.max_hp, 71)
-	text(Vector2(311, 22), "护盾就绪" if game.shield_charge >= Game.SHIELD_DISTANCE else "行走蓄盾", 11, PAPER)
-	bar(Rect2(311, 31, 89, 8), game.shield_charge / Game.SHIELD_DISTANCE, 75)
-	text(Vector2(423, 22), "击退  %d" % game.kills, 11, PAPER)
-	text(Vector2(423, 39), "等级  %d" % game.level, 11, GRAY)
-	var time_left := maxi(0, ceili(Game.RUN_LENGTH - game.elapsed))
-	var clock := "击败首领" if game.boss != null else "首领 %02d:%02d" % [floori(time_left / 60.0), time_left % 60]
-	text(Vector2(524, 23), clock, 11, GOLD)
+	bar(Rect2(8, 8, 82, 10), float(game.hp) / game.max_hp, 71)
+	text(Vector2(96, 17), "%d / %d" % [game.hp, game.max_hp], 12, PAPER)
+	bar(Rect2(8, 22, 82, 6), float(game.xp) / game.xp_target(), 73)
+	text(Vector2(96, 30), "等级 %d" % game.level, 10, GRAY)
+
 	if game.boss != null:
-		bar(Rect2(524, 31, 95, 8), float(game.boss.hp) / game.boss.max_hp, 71)
+		text(Vector2(550, 17), "裂脊守卫", 12, GOLD)
+		bar(Rect2(550, 22, 82, 6), float(game.boss.hp) / game.boss.max_hp, 71)
 	else:
-		bar(Rect2(524, 31, 95, 8), game.elapsed / Game.RUN_LENGTH, 73)
-	draw_style_box(panel, Rect2(3, 340, 634, 42))
-	bar(Rect2(16, 348, 608, 7), float(game.xp) / game.xp_target(), 73)
-	text(Vector2(16, 370), "WASD / 方向键 移动     空格 突进", 11, GRAY)
-	var wind := "满风  ·  空格接环风" if game.wind_stacks == 2 else "攒风  %d / 2" % game.wind_stacks
-	text(Vector2(262, 370), wind, 11, TEAL if game.wind_stacks == 2 else PAPER)
-	var dash := "突进就绪" if game.dash_cooldown <= 0.0 else "突进  %.1f s" % game.dash_cooldown
-	text(Vector2(434, 370), dash, 11, GOLD if game.dash_cooldown <= 0.0 else GRAY)
-	text(Vector2(548, 370), "断空  %d 次" % game.ultimates, 11, GRAY)
+		var left := maxi(0, ceili(Game.RUN_LENGTH - game.elapsed))
+		text(Vector2(560, 19), "首领  %d:%02d" % [floori(left / 60.0), left % 60], 13, PAPER)
+
+	if game.dash_cooldown > 0.0:
+		var track := Rect2(Game.HERO_SCREEN + Vector2(-9, 5), Vector2(18, 3))
+		draw_rect(track, Color("#182029"))
+		bar(track, 1.0 - game.dash_cooldown / Game.DASH_COOLDOWN, 79)
 
 
 func draw_overlay() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.025, 0.038, 0.065, 0.84))
 	if game.phase == Game.Phase.LEVEL:
-		text(Vector2(320, 121), "选择一道强化", 24, PAPER, true)
-		text(Vector2(320, 141), "点击或按 1 / 2 / 3 选择    ·    升级回复 10 HP", 11, GRAY, true)
+		text(Vector2(320, 121), "选择强化", 24, PAPER, true)
+		text(Vector2(320, 141), "回复 10 HP", 11, GRAY, true)
 		for index in game.choices.size():
 			var rect: Rect2 = game.card_rect(index)
 			var hover := rect.has_point(get_viewport().get_mouse_position())
 			var upgrade: Array = Game.UPGRADES[game.choices[index]]
 			draw_style_box(selected if hover else card, rect)
 			icon(UPGRADE_ICONS[game.choices[index]], rect.position + Vector2(127, 31), 20.0, GOLD)
-			text(rect.position + Vector2(12, 22), "0%d" % (index + 1), 10, TEAL)
+			text(rect.position + Vector2(12, 22), "[%d]" % (index + 1), 10, TEAL)
 			text(rect.position + Vector2(12, 49), upgrade[0], 19, PAPER)
 			text(rect.position + Vector2(12, 73), upgrade[1], 10, GRAY)
 		return
 	var won: bool = game.phase == Game.Phase.VICTORY
 	draw_style_box(panel, Rect2(117, 83, 406, 223))
-	text(Vector2(320, 132), "首领已倒下" if won else "倒在怪潮中", 29, GOLD if won else PAPER, true)
+	text(Vector2(320, 132), "通关" if won else "阵亡", 29, GOLD if won else PAPER, true)
 	var seconds := floori(game.elapsed)
 	var minute := floori(seconds / 60.0)
 	var summary := "存活 %02d:%02d    ·    击退 %d    ·    等级 %d    ·    断空 %d" % [minute, seconds % 60, game.kills, game.level, game.ultimates]
@@ -320,4 +319,5 @@ func sprite(at: Vector2, source: Vector2, size: Vector2, tint: Color, facing := 
 func text(at: Vector2, value: String, size: int, color: Color, centered := false) -> void:
 	if centered:
 		at.x -= cjk.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * 0.5
+	draw_string_outline(cjk, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 2, Color("#1a2026"))
 	draw_string(cjk, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)

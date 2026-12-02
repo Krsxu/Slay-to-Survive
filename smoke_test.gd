@@ -28,6 +28,7 @@ func run() -> void:
 	Input.flush_buffered_events()
 	expect(game.player.x > 0.0 and game.elapsed > 0.0, "WASD starts the run and moves the player")
 	game.player = Vector2.ZERO
+	check_archer(game)
 	check_combat(game)
 	check_damage(game)
 	check_upgrade(game)
@@ -44,6 +45,33 @@ func run() -> void:
 	if not failed:
 		print("PASS: combat, damage, shield, healing, XP pause, restart and full boss run")
 	quit(int(failed))
+
+
+func check_archer(game: Game) -> void:
+	var archer := Game.Foe.new(Vector2(300, 0), Game.Kind.ARCHER, 12, 39, 6)
+	game.foes.assign([archer])
+	archer.skill = 0.0
+	game.tick_foes(FRAME)
+	expect(archer.bow_draw_left == 0.0 and game.shots.is_empty(), "out-of-range archers hold their shot")
+	game.player = Vector2(100, 0)
+	game.tick_foes(FRAME)
+	var planted := archer.pos
+	var aim := archer.aim
+	game.player.y += 60.0
+	game.tick_foes(Game.BOW_DRAW_TIME - FRAME)
+	expect(game.shots.is_empty() and archer.pos == planted and archer.aim == aim, "draw is visible and aim stays locked when the player sidesteps")
+	game.tick_foes(FRAME * 2.0)
+	expect(game.shots.size() == 1 and game.shots[0].vel.normalized().is_equal_approx(aim), "arrow follows the warned direction")
+	game.shots.clear()
+	archer.skill = 0.0
+	game.tick_foes(FRAME)
+	game.launch(archer)
+	game.tick_foes(Game.BOW_DRAW_TIME)
+	expect(archer.bow_draw_left == 0.0 and game.shots.is_empty(), "launching the archer interrupts the draw")
+	game.tick_foes(1.28)
+	expect(archer.bow_draw_left == Game.BOW_DRAW_TIME and game.shots.is_empty(), "landing starts a fresh warning before firing")
+	game.foes.clear()
+	game.player = Vector2.ZERO
 
 
 func check_combat(game: Game) -> void:

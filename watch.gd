@@ -4,6 +4,7 @@ enum Phase { PLAY, LEVEL, VICTORY, DEFEAT }
 enum Kind { MELEE, ARCHER, ELITE, BOSS }
 
 const RUN_LENGTH := 75.0
+const BOW_DRAW_TIME := 0.36
 const DASH_TIME := 0.17
 const DASH_COOLDOWN := 1.55
 const SHIELD_DISTANCE := 430.0
@@ -37,6 +38,7 @@ class Foe:
 	var lift := 0.0
 	var flash := 0.0
 	var dash_hit := -1
+	var bow_draw_left := 0.0
 
 	func _init(at: Vector2, type: Kind, health: int, pace: float, radius: float) -> void:
 		pos = at
@@ -300,6 +302,7 @@ func cast_ring() -> void:
 
 func launch(foe: Foe) -> void:
 	foe.lift = 1.28
+	foe.bow_draw_left = 0.0
 	hit(foe, damage)
 
 
@@ -337,7 +340,6 @@ func tick_spawns(delta: float) -> void:
 	if elapsed >= RUN_LENGTH and boss == null:
 		boss = Foe.new(spawn_position(0.0), Kind.BOSS, 66, 39.0, 16.0)
 		foes.append(boss)
-		effect(&"boss_arrives", boss.pos, Vector2.ZERO, 0, 3.0)
 	spawn_left -= delta
 	if spawn_left > 0.0:
 		return
@@ -381,14 +383,19 @@ func tick_foes(delta: float) -> void:
 			continue
 		var distance := offset.length()
 		var direction := offset.normalized()
-		if direction != Vector2.ZERO:
+		if direction != Vector2.ZERO and foe.bow_draw_left <= 0.0:
 			foe.aim = direction
 		match foe.kind:
 			Kind.ARCHER:
-				foe.skill -= delta
-				if distance < 260.0 and foe.skill <= 0.0:
-					shots.append(Shot.new(foe.pos, direction * 142.0, 3.0, false))
-					foe.skill = 2.1
+				if foe.bow_draw_left > 0.0:
+					foe.bow_draw_left = maxf(0.0, foe.bow_draw_left - delta)
+					if foe.bow_draw_left == 0.0:
+						shots.append(Shot.new(foe.pos + foe.aim * 9.0, foe.aim * 142.0, 3.0, false))
+						foe.skill = 2.1
+				else:
+					foe.skill -= delta
+					if distance < 260.0 and foe.skill <= BOW_DRAW_TIME:
+						foe.bow_draw_left = BOW_DRAW_TIME
 				if distance < 102.0:
 					direction *= -0.82
 				elif distance < 151.0:
@@ -405,7 +412,8 @@ func tick_foes(delta: float) -> void:
 			var squared := apart.length_squared()
 			if squared < spacing * spacing and squared > 0.001:
 				separation += apart.normalized() * (1.0 - sqrt(squared) / spacing)
-		foe.pos += (direction + separation * 1.35).limit_length(1.0) * foe.speed * delta
+		if foe.bow_draw_left <= 0.0:
+			foe.pos += (direction + separation * 1.35).limit_length(1.0) * foe.speed * delta
 		if foe.pos.distance_to(player) < foe.body + 7.0:
 			hurt(HEAVY_CONTACT_DAMAGE if foe.kind in [Kind.ELITE, Kind.BOSS] else CONTACT_DAMAGE)
 			if phase == Phase.DEFEAT:
