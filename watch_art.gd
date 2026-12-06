@@ -15,6 +15,7 @@ const TEAL := Color("#8cf5e2")
 const GUARD := Color("#f4d6a1")
 const GOLD := Color("#ffc584")
 const RED := Color("#fb846f")
+const LASER_HEIGHT := Vector2(0, -8)
 const RING_TILE := Rect2(352, 96, 64, 64)
 const COURT = preload("res://assets/windcourt.png")
 
@@ -59,7 +60,16 @@ func _draw() -> void:
 	for zone in game.hazards:
 		var pos: Vector2 = zone.pos - camera
 		match zone.kind:
-			"ring": draw_arc(pos, 10 + (0.9 - float(zone.life)) * 38, 0, TAU, 40, RED if game.owned.has(118) else TEAL, 3)
+			"ring":
+				pos += LASER_HEIGHT
+				var radius := 10 + (0.9 - float(zone.life)) * 38
+				var tint := RED if game.owned.has(118) else TEAL
+				draw_arc(pos, radius, 0, TAU, 48, Color(tint, 0.16), 8, true)
+				draw_arc(pos, radius, 0, TAU, 48, tint, 3, true)
+				var angle := game.elapsed * 5.0
+				for i in 3:
+					draw_arc(pos, radius, angle, angle + 0.65, 10, PAPER, 1.25, true)
+					angle += TAU / 3
 			"bomb": draw_circle(pos, 5, GOLD)
 			"fire": draw_circle(pos, 18, Color(RED, 0.35))
 	for fx in game.effects:
@@ -207,8 +217,33 @@ func draw_effect(fx: Game.Effect) -> void:
 	var at := fx.pos - camera
 	var progress := 1.0 - fx.life / fx.duration
 	match fx.type:
-		&"beam", &"blood":
-			draw_line(at, fx.vector - camera, RED if fx.type == &"blood" else TEAL, fx.radius * 2)
+		&"laser", &"blood":
+			at += LASER_HEIGHT
+			var end := fx.vector - camera + LASER_HEIGHT
+			var tint := Color("#ff4a66") if fx.type == &"blood" else Color("#47dff8")
+			var fade := 1.0 - progress * progress
+			var width := fx.radius * lerpf(2.2, 0.8, progress)
+			draw_line(at, end, Color(tint, 0.12 * fade), width * 3.2, true)
+			draw_line(at, end, Color(tint, 0.4 * fade), width * 1.65, true)
+			draw_line(at, end, Color(tint, fade), width, true)
+			draw_line(at, end, Color(PAPER, fade), maxf(1.0, width * 0.32), true)
+			draw_circle(at, width * 0.85, Color(tint, fade))
+			draw_line(at.lerp(end, progress), at.lerp(end, minf(1.0, progress + 0.08)), Color(Color.WHITE, fade), width * 0.6, true)
+		&"laser_hit", &"blood_hit":
+			at += LASER_HEIGHT
+			var tint := RED if fx.type == &"blood_hit" else TEAL
+			var fade := 1.0 - progress
+			draw_circle(at, fx.radius * (2.0 + progress), Color(tint, 0.16 * fade))
+			draw_circle(at, fx.radius * fade, Color(PAPER, fade))
+			for side: float in [-1.0, 1.0]:
+				var spark := fx.vector.rotated(side * 0.95)
+				draw_line(at + spark * progress * 7, at + spark * (4 + progress * 7), Color(tint, fade), 1.4, true)
+		&"laser_return":
+			at += LASER_HEIGHT
+			var end := fx.vector - camera + LASER_HEIGHT
+			draw_circle(at.lerp(end, progress), fx.radius, Color(PAPER, 1.0 - progress))
+		&"beam":
+			draw_line(at, fx.vector - camera, TEAL, fx.radius * 2)
 			draw_line(at, fx.vector - camera, PAPER, 1)
 		&"explode":
 			draw_arc(at, maxf(1, fx.radius * progress), 0, TAU, 24, GOLD, 2)

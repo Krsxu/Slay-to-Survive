@@ -64,10 +64,13 @@ func run() -> void:
 	test_pools()
 	test_combat()
 	test_pistol_range()
+	test_homing_upgrade()
 	test_wave_size()
 	test_enemy_scaling()
 	test_boss_opening()
 	test_diagonal_volley()
+	test_laser_refraction()
+	test_four_beam_volley()
 	test_planet_reach()
 	test_recipes()
 	play_run(game)
@@ -115,9 +118,9 @@ func test_dev_panel(game: Game) -> void:
 
 
 func test_pools() -> void:
-	expect(Items.CARDS.size() == 60, "60 cards")
+	expect(Items.CARDS.size() == 61, "61 cards")
 	for i in 3:
-		expect(Items.POOLS[i].size() == [30,20,10][i], "tier inventory")
+		expect(Items.POOLS[i].size() == [31,20,10][i], "tier inventory")
 	for id: int in Items.CARDS:
 		expect(Items.tier(id) >= 0, "card appears in pool")
 		expect(not Items.type_label(id).is_empty(), "card has a type label: %d" % id)
@@ -198,9 +201,36 @@ func test_pistol_range() -> void:
 		var before := bullet.vel
 		foe.pos = Vector2(200, 100)
 		game.grant(69)
+		game.grant(3)
 		game.tick_shots(FRAME)
 		expect(bullet.vel.is_equal_approx(before), "pistol round cannot home on a distant target after adding a weapon")
 	game.free()
+
+
+func test_homing_upgrade() -> void:
+	for homing in [false, true]:
+		var game := Game.new()
+		if homing: game.grant(3)
+		var foe := Game.Foe.new(Vector2(100, 0), Game.Kind.MELEE, 10, 0, 5)
+		game.foes.append(foe)
+		game.tick_weapons(FRAME)
+		var shot := game.shots[0]
+		foe.pos.y = 40
+		game.tick_shots(FRAME)
+		expect((shot.vel.y > 0) == homing, "only homing shots follow a changing target")
+		game.hit(foe, foe.hp)
+		var other := Game.Foe.new(Vector2(0, -90), Game.Kind.MELEE, 10, 0, 5)
+		game.foes.append(other)
+		var before := shot.vel
+		game.tick_shots(FRAME)
+		expect((shot.target == other and shot.vel.y < before.y) if homing else shot.vel.is_equal_approx(before), "only homing shots steer toward a replacement")
+
+		game.grant(221)
+		shot.pos = Vector2(game.view_rect().end.x - 1, 0)
+		shot.vel = Vector2.RIGHT * Game.SHOT_SPEED
+		game.tick_shots(FRAME)
+		expect(shot.bounced and shot.vel.x < 0, "rubber cement reflects both straight and homing shots")
+		game.free()
 
 
 func test_wave_size() -> void:
@@ -234,8 +264,10 @@ func test_wave_size() -> void:
 				expect(foe.xp_reward == (18 if foe.kind == Game.Kind.ELITE else 3), "leader shares its XP")
 				game.hit(foe, foe.hp)
 			else:
-				expect(foe.kind == Game.Kind.MINION and foe.hp == [3, 3.25, 3.5][floor_number - 1] and foe.xp_reward == 1, "minion stats")
-				game.hit(foe, 3.5)
+				expect(foe.kind == Game.Kind.MINION and foe.hp == [4, 5, 6][floor_number - 1] and foe.xp_reward == 1, "minion stats")
+				game.hit(foe, game.damage(0))
+				expect(game.foes.has(foe), "minion survives the first baseline pistol hit")
+				game.hit(foe, game.damage(0))
 		expect(game.foes.is_empty() and game.xp == 22 + floor_number * 7, "added escorts award extra XP when killed")
 	var filler := Game.Foe.new(Vector2.ZERO, Game.Kind.MELEE, 10, 0, 6)
 	for free_slots in range(1, 6):
@@ -320,11 +352,72 @@ func test_diagonal_volley() -> void:
 		expect(game.shots.size() == 4, "both weapons fire a pair")
 		for i in game.shots.size():
 			var direction := game.player.direction_to(foe.pos)
-			if i % 2 == 1: direction = direction.rotated(side * PI / 4)
-			expect(game.shots[i].vel.normalized().is_equal_approx(direction), "one aimed shot and one alternating diagonal per weapon")
+			if i % 2 == 1: direction = direction.rotated(side * atan2(foe.body * 0.65, foe.pos.length()))
+			expect(game.shots[i].vel.normalized().is_equal_approx(direction), "solo volley stays inside the target and alternates side")
 		game.shots.clear()
 	game.grant(245)
-	expect(game.shot_direction(0, 0).is_equal_approx(game.aim.rotated(-0.13)), "three-shot volley keeps standard fan")
+	var side_foe := Game.Foe.new(Vector2(-55, 60), Game.Kind.MELEE, 100, 0, 5)
+	var distant := Game.Foe.new(Vector2(145, 0), Game.Kind.MELEE, 100, 0, 5)
+	side_foe.velocity = Vector2(45, 0)
+	game.foes.append_array([side_foe, distant])
+	game.weapon_cooldowns[0] = 0
+	game.tick_weapons(FRAME)
+	expect(game.shots.size() == 3 and game.shots[1].target == side_foe, "multi-shot acquires separate in-range targets")
+	for i in 35:
+		side_foe.pos.x += 45 * FRAME
+		game.tick_shots(FRAME)
+	expect(side_foe.hp < 100 and foe.hp < 100 and distant.hp == 100, "pistol hits a moving secondary target and respects lock range")
+	game.free()
+
+
+func test_four_beam_volley() -> void:
+	var game := Game.new()
+	game.grant(153)
+	game.grant(68)
+	var front := Game.Foe.new(Vector2(130, 0), Game.Kind.MINION, 100, 0, 5)
+	game.foes.append(front)
+	game.tick_weapons(FRAME)
+	expect(is_equal_approx(front.hp, 91.6), "all four beams hit a lone small target")
+	for pos in [Vector2(0, 132), Vector2(-133, 0), Vector2(0, -135)]:
+		game.foes.append(Game.Foe.new(pos, Game.Kind.MINION, 100, 0, 5))
+	front.hp = 100
+	game.weapon_cooldowns[68] = 0
+	game.tick_weapons(FRAME)
+	for foe in game.foes:
+		expect(is_equal_approx(foe.hp, 97.9), "each of four separate targets receives one beam")
+	game.free()
+
+
+func test_laser_refraction() -> void:
+	var game := Game.new()
+	game.grant(221)
+	var a := Game.Foe.new(Vector2(90,0), Game.Kind.MELEE, 10, 0, 5)
+	var b := Game.Foe.new(Vector2(90,70), Game.Kind.MELEE, 100, 0, 5)
+	var behind := Game.Foe.new(Vector2(210,0), Game.Kind.MELEE, 100, 0, 5)
+	game.foes.assign([behind,b,a])
+	game.beam(Vector2.ZERO, Vector2.RIGHT, 10, 68)
+	expect(a.hp == 0 and b.hp == 90 and behind.hp == 100, "beam turns on first hit, even if lethal, and cannot damage along unused path")
+	var lines := game.effects.filter(func(fx): return fx.type == &"laser")
+	expect(lines.size() == 2 and lines[0].vector == a.pos and lines[1].pos == a.pos, "drawn beam meets at the actual contact")
+	game.effects.clear()
+	game.beam(Vector2.ZERO, Vector2.LEFT, 10, 244)
+	lines = game.effects.filter(func(fx): return fx.type == &"laser")
+	expect(lines.size() == 1 and b.hp == 90, "missed beam ends at screen edge without bouncing")
+	game.foes.assign([behind])
+	game.grant(5)
+	game.beam(Vector2.ZERO, Vector2.RIGHT, 10, 118)
+	expect(behind.hp == 80, "isolated target takes one forward and one return hit")
+	game.foes.assign([b,behind])
+	var zone := {"kind":"ring", "pos":Vector2(300,0), "dir":Vector2.RIGHT, "life":0.9, "hits":{}, "power":4.0, "returned":false, "bounced":false}
+	game.hazards.append(zone)
+	game.tick_hazards(0.15)
+	expect(zone.dir == Vector2.RIGHT and not zone.bounced, "ring cannot refract at screen edge")
+	zone.pos = Vector2(90,57)
+	zone.dir = Vector2.DOWN
+	zone.life = 0.9
+	behind.pos = Vector2(135,75)
+	game.tick_hazards(FRAME)
+	expect(zone.bounced and zone.dir.x > 0 and b.hp < 90, "ring refracts on contact toward a second foe")
 	game.free()
 
 
