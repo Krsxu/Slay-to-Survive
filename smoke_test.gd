@@ -1,7 +1,8 @@
 extends SceneTree
 
 const Game = preload("res://watch.gd")
-const FRAME := 1.0 / 60.0
+const Items = preload("res://items.gd")
+const FRAME := 1.0 / 60
 var failed := false
 
 
@@ -9,226 +10,386 @@ func _initialize() -> void:
 	call_deferred("run")
 
 
-func run() -> void:
-	change_scene_to_file("res://main.tscn")
-	await scene_changed
-	var game := current_scene as Game
-	game.set_physics_process(false)
-	game._physics_process(FRAME)
-	expect(game.elapsed == 0.0, "the run waits for player input")
-	var move := InputEventKey.new()
-	move.physical_keycode = KEY_D
-	move.pressed = true
-	Input.parse_input_event(move)
-	Input.flush_buffered_events()
-	game._physics_process(FRAME)
-	move = move.duplicate()
-	move.pressed = false
-	Input.parse_input_event(move)
-	Input.flush_buffered_events()
-	expect(game.player.x > 0.0 and game.elapsed > 0.0, "WASD starts the run and moves the player")
-	game.player = Vector2.ZERO
-	check_archer(game)
-	check_combat(game)
-	check_damage(game)
-	check_upgrade(game)
-	game.immunity = 0.0
-	game.shield_charge = 0.0
-	game.hurt(game.hp)
-	expect(game.phase == Game.Phase.DEFEAT, "zero health ends the run")
-	press(KEY_R)
-	await scene_changed
-	game = current_scene as Game
-	game.set_physics_process(false)
-	expect(game.level == 1 and game.hp == game.max_hp and game.elapsed == 0.0, "restart resets the run")
-	play_full_run(game)
-	if not failed:
-		print("PASS: combat, damage, shield, healing, XP pause, restart and full boss run")
-	quit(int(failed))
-
-
-func check_archer(game: Game) -> void:
-	var archer := Game.Foe.new(Vector2(300, 0), Game.Kind.ARCHER, 12, 39, 6)
-	game.foes.assign([archer])
-	archer.skill = 0.0
-	game.tick_foes(FRAME)
-	expect(archer.bow_draw_left == 0.0 and game.shots.is_empty(), "out-of-range archers hold their shot")
-	game.player = Vector2(100, 0)
-	game.tick_foes(FRAME)
-	var planted := archer.pos
-	var aim := archer.aim
-	game.player.y += 60.0
-	game.tick_foes(Game.BOW_DRAW_TIME - FRAME)
-	expect(game.shots.is_empty() and archer.pos == planted and archer.aim == aim, "draw is visible and aim stays locked when the player sidesteps")
-	game.tick_foes(FRAME * 2.0)
-	expect(game.shots.size() == 1 and game.shots[0].vel.normalized().is_equal_approx(aim), "arrow follows the warned direction")
-	game.shots.clear()
-	archer.skill = 0.0
-	game.tick_foes(FRAME)
-	game.launch(archer)
-	game.tick_foes(Game.BOW_DRAW_TIME)
-	expect(archer.bow_draw_left == 0.0 and game.shots.is_empty(), "launching the archer interrupts the draw")
-	game.tick_foes(1.28)
-	expect(archer.bow_draw_left == Game.BOW_DRAW_TIME and game.shots.is_empty(), "landing starts a fresh warning before firing")
-	game.foes.clear()
-	game.player = Vector2.ZERO
-
-
-func check_combat(game: Game) -> void:
-	game.foes.clear()
-	var near := Game.Foe.new(Vector2(42, 0), Game.Kind.MELEE, 20, 0.0, 6)
-	var far := Game.Foe.new(Vector2(66, 0), Game.Kind.MELEE, 20, 0.0, 6)
-	game.foes.assign([near, far])
-	game.auto_attack()
-	expect(game.wind_stacks == 1, "first successful slash gains one charge")
-	game.auto_attack()
-	expect(game.wind_stacks == 2, "second successful slash readies wind")
-	game.auto_attack()
-	game.tick_shots(0.27)
-	expect(game.wind_stacks == 0 and near.lift > 0.0 and far.lift > 0.0, "third attack pierces and lifts both targets")
-	game.tick_shots(FRAME)
-	expect(near.hp == 14 and far.hp == 14, "a projectile hits each enemy at most once")
-
-	game.foes.clear()
-	game.shots.clear()
-	game.spawn_left = 100.0
-	game.wind_stacks = 2
-	game.attack_left = game.attack_rate
-	for offset: Vector2 in [Vector2(50, -35), Vector2(84, 35), Vector2(101, -34), Vector2(130, 36)]:
-		game.foes.append(Game.Foe.new(offset, Game.Kind.MELEE, 15, 0.0, 6))
-	press(KEY_SPACE)
-	for frame in 12:
-		game.step(FRAME, Vector2.ZERO)
-	expect(game.dash_cooldown > 0.0 and game.player.x > 30.0, "space triggers a dash")
-	expect(game.ultimates == 1 and game.ultimate_left > 0.0, "charged dash lifts a ring and triggers ultimate")
-	for frame in 45:
-		game.tick_player(FRAME, Vector2.ZERO)
-	expect(game.foes.is_empty() and game.kills == 4, "ultimate damages its whole cluster")
-
-	for frame in 225:
-		game.tick_player(FRAME, Vector2.RIGHT)
-	var hp_before := game.hp
-	game.hurt(24)
-	expect(game.shield_charge == 0.0 and game.hp == hp_before, "movement charges a shield that fully blocks a boss hit")
-	expect(game.effects.back().type == &"shield", "a blocked hit shows shield feedback")
-
-
-func check_damage(game: Game) -> void:
-	expect(game.hp == 100 and game.max_hp == 100, "the player starts with 100 HP")
-	for kind in [Game.Kind.MELEE, Game.Kind.ARCHER, Game.Kind.ELITE, Game.Kind.BOSS]:
-		game.foes.assign([Game.Foe.new(game.player, kind, 20, 0.0, 6)])
-		game.hp = 100
-		game.immunity = 0.0
-		game.tick_foes(FRAME)
-		var expected := 84 if kind in [Game.Kind.ELITE, Game.Kind.BOSS] else 92
-		expect(game.hp == expected, "contact damage matches the enemy kind")
-		game.tick_foes(FRAME)
-		expect(game.hp == expected and is_equal_approx(game.immunity, 0.73), "overlapping enemies respect the 0.73 second hit immunity")
-
-	game.foes.clear()
-	game.hp = 100
-	game.immunity = 0.0
-	game.shots.assign([Game.Shot.new(game.player - Vector2(2, 0), Vector2(142, 0), 1.0, false)])
-	game.tick_shots(FRAME)
-	expect(game.hp == 88 and game.shots.is_empty(), "an archer arrow costs 12 HP")
-
-	var boss := Game.Foe.new(game.player, Game.Kind.BOSS, 20, 0.0, 6)
-	game.hp = 100
-	game.immunity = 0.0
-	game.boss_mark = game.player
-	game.boss_windup = FRAME
-	game.tick_boss(boss, FRAME)
-	expect(game.hp == 76, "the boss blast costs 24 HP")
-	game.immunity = 0.0
-	game.boss_mark = game.player + Vector2(53, 0)
-	game.boss_windup = FRAME
-	game.tick_boss(boss, FRAME)
-	expect(game.hp == 76, "stepping outside the boss blast avoids damage")
-
-
-func check_upgrade(game: Game) -> void:
-	game.gems.clear()
-	expect(game.xp_target() == 5, "the first upgrade needs 5 XP")
-	game.xp = game.xp_target() - 1
-	game.gems.append(Game.Gem.new(game.player, 3))
-	game.tick_gems(FRAME)
-	expect(game.phase == Game.Phase.LEVEL and game.xp == 2 and game.choices.size() == 3, "XP opens a three-choice card screen with overflow")
-	var before := game.elapsed
-	game._physics_process(0.25)
-	expect(game.elapsed == before, "upgrade screen freezes the simulation")
-	var reach_before := game.reach
-	game.hp = 60
-	press(KEY_2)
-	expect(game.phase == Game.Phase.PLAY and game.reach > reach_before and game.level == 2, "applying a card resumes play")
-	expect(game.hp == 70, "every upgrade heals 10 HP")
-	expect(game.xp_target() == 15, "the second upgrade needs 15 XP")
-	game.gems.append(Game.Gem.new(game.player, 41))
-	game.tick_gems(FRAME)
-	expect(game.phase == Game.Phase.LEVEL and game.xp == 28 and game.elapsed == before, "filled XP opens choices without a timer")
-	game.choices[0] = 5
-	press(KEY_1)
-	expect(game.phase == Game.Phase.LEVEL and game.level == 3 and game.xp == 3, "enough overflow XP opens the next earned choice")
-	expect(game.max_hp == 115 and game.hp == 95, "vitality adds 15 max HP and heals an extra 15 HP")
-	game.hp = 112
-	game.choices[0] = 0
-	press(KEY_1)
-	expect(game.phase == Game.Phase.PLAY and game.level == 4 and game.xp_target() == 35, "spending earned choices resumes combat")
-	expect(game.hp == 115, "healing stops at the new maximum")
-
-
-func play_full_run(game: Game) -> void:
-	seed(379)
-	var saw_archer := false
-	var saw_elite := false
-	var boss_entry_hp := -1
-	var upgrade_times: Array[float] = []
-	for frame in 6600:
-		var point := Vector2.from_angle(game.elapsed * 0.87) * 128.0
-		if game.boss != null:
-			point = game.boss.pos + Vector2.from_angle(game.elapsed * 1.4) * 60.0
-		var direction := game.player.direction_to(point)
-		var cluster := 0
-		var danger := 0
-		for foe in game.foes:
-			saw_archer = saw_archer or foe.kind == Game.Kind.ARCHER
-			saw_elite = saw_elite or foe.kind == Game.Kind.ELITE
-			var distance := foe.pos.distance_to(game.player)
-			cluster += int(distance < 76.0)
-			danger += int(distance < 20.0 and foe.lift <= 0.0)
-		if (game.wind_stacks == 2 and cluster >= 3) or danger >= 2:
-			game.start_dash(direction)
-		game.step(FRAME, direction)
-		if boss_entry_hp < 0 and game.boss != null:
-			boss_entry_hp = game.hp
-		if game.phase == Game.Phase.LEVEL:
-			upgrade_times.append(game.elapsed)
-			for upgrade in [3, 1, 2, 5, 4, 0]:
-				var card := game.choices.find(upgrade)
-				if card >= 0:
-					press(KEY_1 + card)
-					break
-		if game.phase in [Game.Phase.VICTORY, Game.Phase.DEFEAT]:
-			break
-	expect(saw_archer and saw_elite, "the run introduces ranged and elite enemies")
-	expect(game.phase == Game.Phase.VICTORY and game.elapsed >= Game.RUN_LENGTH, "a normal run can beat its timed boss")
-	expect(not upgrade_times.is_empty() and upgrade_times[0] < 15.0, "the opening gives an early upgrade")
-	var pre_boss_upgrades := 0
-	for time in upgrade_times:
-		pre_boss_upgrades += int(time < Game.RUN_LENGTH)
-	expect(pre_boss_upgrades >= 3 and pre_boss_upgrades <= 5, "the reference run has room to play between upgrades")
-	print("Upgrade times: ", upgrade_times.map(func(time: float) -> float: return snappedf(time, 0.1)))
-	print("Full run: %.1f seconds, %d kills, level %d, %d ultimates" % [game.elapsed, game.kills, game.level, game.ultimates])
-	print("HP at boss spawn: %d. Final HP: %d / %d." % [boss_entry_hp, game.hp, game.max_hp])
-
-
-func press(key: Key) -> void:
-	var input := InputEventKey.new()
-	input.physical_keycode = key
-	input.pressed = true
-	root.push_input(input, true)
-
-
 func expect(condition: bool, message: String) -> void:
 	if not condition:
 		failed = true
 		push_error(message)
+
+
+func press(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	root.push_input(event, true)
+
+
+func run() -> void:
+	change_scene_to_file("res://main.tscn")
+	await scene_changed
+	seed(104)
+	var game := current_scene as Game
+	game.set_physics_process(false)
+	game._physics_process(FRAME)
+	expect(game.elapsed == 0 and game.hp == 100 and game.weapon_cooldowns.keys() == [0], "opening state")
+	press(KEY_SPACE)
+	for i in 11: game.step(FRAME, Vector2.ZERO)
+	expect(is_equal_approx(game.player.x, 80) and game.immunity > 0, "80 px dash and immunity")
+	game.hurt(50)
+	expect(game.hp == 100, "dash avoids damage")
+	game.immunity = 0
+	game.hurt(17)
+	game.hurt(17)
+	expect(game.hp == 83, "integer damage and immunity")
+	game.xp = 15
+	game.check_level()
+	expect(game.phase == Game.Phase.PLAY, "the three starting enemies do not interrupt the opening")
+	game.xp = game.xp_target() + 2
+	game.check_level()
+	var time := game.elapsed
+	game.step(0.1, Vector2.RIGHT)
+	expect(game.phase == Game.Phase.LEVEL and game.elapsed == time and game.xp == 2, "XP pause with overflow")
+	press(KEY_1)
+	expect(game.level == 2 and game.owned.size() == 1 and game.hp >= 100, "keyboard choice and healing")
+	game.immunity = 0
+	game.hurt(1000)
+	expect(game.phase == Game.Phase.DEFEAT, "defeat")
+	press(KEY_R)
+	await scene_changed
+	game = current_scene as Game
+	game.set_physics_process(false)
+	expect(game.elapsed == 0 and game.owned.is_empty() and game.hp == 100 and game.weapon_cooldowns.keys() == [0], "restart")
+	await test_dev_panel(game)
+	game = current_scene as Game
+	game.set_physics_process(false)
+	test_pools()
+	test_combat()
+	test_pistol_range()
+	test_wave_size()
+	test_enemy_scaling()
+	test_boss_opening()
+	test_diagonal_volley()
+	test_planet_reach()
+	test_recipes()
+	play_run(game)
+	if not failed: print("PASS: equipment, combat, rewards, XP, HP, dash, restart, and three floors")
+	quit(int(failed))
+
+
+func test_dev_panel(game: Game) -> void:
+	var dev = game.get_node("DevPanel")
+	press(KEY_F2)
+	expect(paused and dev.panel.visible and dev.catalog.item_count == Items.CARDS.size(), "F2 pauses and opens the full catalog")
+	for id in [68, 149, 114, 48]:
+		dev.search.text = str(id)
+		dev.search.text_changed.emit(str(id))
+		expect(dev.selected_id() == id, "ID search selects the matching card")
+		if id == 114:
+			expect(dev.add_button.disabled, "full weapon slots are shown")
+		else:
+			dev.add_button.pressed.emit()
+			expect(game.owned.has(id) and dev.add_button.disabled, "catalog grants once")
+	expect(game.weapon_cooldowns.keys() == [0,68,149] and game.level == 1, "combo setup does not advance a level")
+	game.hp = 50
+	game.xp = 6
+	dev.level_button.pressed.emit()
+	expect(game.level == 2 and game.hp == 67 and game.xp == 6, "manual level retains XP and heals")
+	game.xp = game.xp_target()
+	game.check_level()
+	dev.search.text = "早餐"
+	dev.search.text_changed.emit("早餐")
+	dev.add_button.pressed.emit()
+	expect(game.level == 3 and game.owned.has(25) and game.phase == Game.Phase.PLAY, "override a pending upgrade with a catalog item")
+	for i in 4: dev.level_button.pressed.emit()
+	expect(game.boss != null and dev.level_button.disabled, "sixth upgrade starts boss and locks leveling")
+	press(KEY_ESCAPE)
+	expect(not paused and not dev.panel.visible, "Esc resumes combat")
+	press(KEY_F2)
+	dev.get_node("%Restart").pressed.emit()
+	await scene_changed
+	game = current_scene as Game
+	expect(paused and game.level == 1 and game.owned.is_empty() and game.weapon_cooldowns.keys() == [0], "new test run starts with a clean loadout")
+	press(KEY_ESCAPE)
+	var exhausted := {}
+	for id: int in Items.CARDS: exhausted[id] = true
+	expect(Items.draw(exhausted, false, 1).is_empty() and Items.draw(exhausted, true, 1).is_empty(), "empty catalog does not stall future upgrades")
+
+
+func test_pools() -> void:
+	expect(Items.CARDS.size() == 60, "60 cards")
+	for i in 3:
+		expect(Items.POOLS[i].size() == [30,20,10][i], "tier inventory")
+	for id: int in Items.CARDS:
+		expect(Items.tier(id) >= 0, "card appears in pool")
+		expect(not Items.type_label(id).is_empty(), "card has a type label: %d" % id)
+		expect(Items.type_label(id).begins_with("武器") == Items.WEAPONS.has(id), "weapon label matches equip behavior")
+	for trial in 100:
+		var owned := {}
+		for stage in range(1, 4):
+			for roll_index in range(Game.FLOOR_LEVELS + 1):
+				var reward := roll_index == Game.FLOOR_LEVELS
+				var cards := Items.draw(owned, reward, stage)
+				expect(cards.size() == 3, "three choices even at full capacity")
+				var weapon_count := 1
+				for id: int in owned:
+					weapon_count += int(Items.WEAPONS.has(id))
+				var seen := {}
+				var pick := cards[0]
+				for id in cards:
+					expect(not seen.has(id) and not owned.has(id), "distinct unowned choices")
+					expect(weapon_count < Items.WEAPON_LIMIT or not Items.WEAPONS.has(id), "full slots exclude weapons")
+					if reward: expect(Items.tier(id) == 2, "boss offers gold only")
+					if Items.tier(id) > Items.tier(pick): pick = id
+					seen[id] = true
+				owned[pick] = true
+		expect(owned.size() == 3 * (Game.FLOOR_LEVELS + 1), "complete run inventory")
+
+
+func test_combat() -> void:
+	for id in [0] + Items.WEAPONS.keys():
+		var game := Game.new()
+		if id != 0: game.grant(id)
+		var foe := Game.Foe.new(Vector2(40,0), Game.Kind.MELEE, 10000, 0, 6)
+		game.foes.append(foe)
+		for i in 180:
+			game.elapsed += FRAME
+			game.tick_weapons(FRAME)
+			# Isolate the acquired weapon so the starting pistol cannot mask a broken attack.
+			if id != 0:
+				game.shots.assign(game.shots.filter(func(shot): return shot.weapon_id != 0))
+			game.tick_shots(FRAME)
+			game.tick_hazards(FRAME)
+		expect(foe.hp < 10000, "weapon hits target: %d" % id)
+		game.free()
+	var game := Game.new()
+	game.grant(48)
+	game.grant(104)
+	var front := Game.Foe.new(Vector2(25,0), Game.Kind.MELEE, 100, 0, 6)
+	var back := Game.Foe.new(Vector2(55,0), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.assign([front, back])
+	game.tick_weapons(FRAME)
+	for i in 15: game.tick_shots(FRAME)
+	expect(front.hp < 100 and back.hp < 100, "piercing bullet reaches back row")
+	game.grant(68)
+	var before := back.hp
+	game.tick_weapons(FRAME)
+	expect(back.hp < before - game.damage() * 0.6, "converted piercing and split laser")
+	game.grant(108)
+	game.hurt(17)
+	expect(game.hp == 91, "wafer rounds 8.5 HP to 9")
+	game.phase = Game.Phase.REWARD
+	game.choices = Items.draw(game.owned, true, 1)
+	var count := game.owned.size()
+	game.finish_floor()
+	expect(game.stage == 2 and game.owned.size() == count, "skip gives no item")
+	game.free()
+
+
+func test_pistol_range() -> void:
+	var game := Game.new()
+	var foe := Game.Foe.new(Vector2(Game.PISTOL_LOCK_RANGE + 1, 0), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.append(foe)
+	game.tick_weapons(FRAME)
+	expect(game.shots.is_empty(), "pistol holds fire outside its lock range")
+	foe.pos.x = Game.PISTOL_LOCK_RANGE
+	game.tick_weapons(FRAME)
+	expect(game.shots.size() == 1, "pistol fires at the edge of its lock range")
+	if not game.shots.is_empty():
+		var bullet := game.shots[0]
+		var before := bullet.vel
+		foe.pos = Vector2(200, 100)
+		game.grant(69)
+		game.tick_shots(FRAME)
+		expect(bullet.vel.is_equal_approx(before), "pistol round cannot home on a distant target after adding a weapon")
+	game.free()
+
+
+func test_wave_size() -> void:
+	var game := Game.new()
+	game.tick_spawns(1.0)
+	expect(game.foes.size() == 1 and game.foes[0].xp_reward == 5, "opening spawns one full-value leader")
+	for early_level in [2, 3]:
+		game.level = early_level
+		game.foes.clear()
+		game.spawn_count = 0
+		game.spawn_left = 0
+		game.tick_spawns(FRAME)
+		expect(game.foes.size() == 6, "early waves give time to build before extra escorts")
+	for floor_number in range(1, 4):
+		game.stage = floor_number
+		game.level = 4 if floor_number == 1 else 1 + (floor_number - 1) * Game.FLOOR_LEVELS
+		expect(game.xp_target() == [82, 141, 236][floor_number - 1], "extra escorts do not raise the level threshold")
+		game.foes.clear()
+		game.spawn_count = 8
+		game.spawn_left = 0
+		game.tick_spawns(FRAME)
+		expect(game.foes.size() == 5 * (floor_number + 1), "each squad enters with four minions")
+		expect(game.spawn_count == 8 + floor_number + 1, "only leaders advance elite and archer schedules")
+		for foe in game.foes:
+			expect(game.view_rect().has_point(foe.pos) and foe.pos.distance_to(game.player) > Game.PISTOL_LOCK_RANGE, "wave enters visibly outside pistol range")
+		var wave := game.foes.duplicate()
+		game.xp = 0
+		for i in wave.size():
+			var foe: Game.Foe = wave[i]
+			if i % 5 == 0:
+				expect(foe.xp_reward == (18 if foe.kind == Game.Kind.ELITE else 3), "leader shares its XP")
+				game.hit(foe, foe.hp)
+			else:
+				expect(foe.kind == Game.Kind.MINION and foe.hp == [3, 3.25, 3.5][floor_number - 1] and foe.xp_reward == 1, "minion stats")
+				game.hit(foe, 3.5)
+		expect(game.foes.is_empty() and game.xp == 22 + floor_number * 7, "added escorts award extra XP when killed")
+	var filler := Game.Foe.new(Vector2.ZERO, Game.Kind.MELEE, 10, 0, 6)
+	for free_slots in range(1, 6):
+		game.foes.clear()
+		for i in Game.FOE_CAP - free_slots: game.foes.append(filler)
+		game.spawn_count = 0
+		game.spawn_left = 0
+		game.tick_spawns(FRAME)
+		expect(game.foes.size() == Game.FOE_CAP and game.spawn_count == 1, "partial squad respects cap")
+		expect(game.foes[Game.FOE_CAP - free_slots].xp_reward == 5 - mini(2, free_slots - 1), "only the first two spawned escorts share leader XP")
+	var minion: Game.Foe = game.foes.back()
+	minion.pos = game.player
+	game.foes.assign([minion])
+	game.tick_foes(FRAME)
+	expect(game.hp == 90, "third-floor minion contact costs ten HP")
+	game.free()
+
+
+func test_enemy_scaling() -> void:
+	for floor_number in range(1, 4):
+		var game := Game.new()
+		game.stage = floor_number
+		var i := floor_number - 1
+		var melee := game.make_leader(Vector2.ZERO)
+		game.spawn_count = 5 - floor_number
+		var archer := game.make_leader(Vector2(200, 0))
+		game.spawn_count = 8
+		var elite := game.make_leader(Vector2.ZERO)
+		expect(melee.max_hp == [10,14,18][i] and archer.hp == melee.max_hp, "common leader HP scales with floor")
+		expect(elite.hp == [40,52,64][i], "elite HP scales with floor")
+		game.foes.assign([elite])
+		game.tick_foes(FRAME)
+		expect(game.hp == 100 - [34,37,40][i], "elite contact scales with floor")
+		game.immunity = 0
+		game.hp = 100
+		game.enemy_arrow(Vector2(-2, 0), Vector2.RIGHT)
+		game.tick_shots(FRAME)
+		expect(game.hp == 100 - [17,19,21][i], "enemy arrow applies its floor's damage")
+		game.immunity = 0
+		game.hp = 100
+		game.boss_windup = FRAME
+		game.tick_boss(Game.Foe.new(Vector2(120, 0), Game.Kind.BOSS, 400, 0, 16), FRAME)
+		expect(game.hp == 100 - [50,55,60][i], "boss blast scales with floor")
+		game.free()
+
+
+func test_boss_opening() -> void:
+	for floor_number in range(1, 4):
+		var game := Game.new()
+		game.stage = floor_number
+		game.floor_levels = Game.FLOOR_LEVELS - 1
+		game.player = Vector2(20, 45)
+		game.xp = game.xp_target()
+		game.check_level()
+		game.choices.assign([1, 51, 25])
+		game.choose(0)
+		expect(game.boss != null, "sixth upgrade spawns boss")
+		if floor_number == 3:
+			var mark := game.player
+			expect(game.boss_mark == mark and is_equal_approx(game.boss_windup, 0.9), "final boss marks the player immediately")
+			var health := game.hp
+			game.boss.frozen = 2.0
+			for frame in 53: game.step(FRAME, Vector2.LEFT)
+			expect(game.boss_mark == mark and game.shots.is_empty(), "opening telegraph stays on the original position")
+			for frame in 2: game.step(FRAME, Vector2.LEFT)
+			expect(game.hp == health and game.shots.size() == 8 and game.boss_windup == 0 and not game.boss_opening, "the entrance mark resolves through freeze and can be dodged")
+		else:
+			expect(game.boss_windup == 0 and game.boss.skill == 3, "early bosses keep their opening delay")
+		game.free()
+
+
+func test_diagonal_volley() -> void:
+	var game := Game.new()
+	game.grant(358)
+	game.grant(69)
+	var foe := Game.Foe.new(Vector2(50, 50), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.append(foe)
+	for side in [-1, 1, -1]:
+		for id: int in [0, 69]:
+			game.weapon_cooldowns[id] = 0.0
+		game.tick_weapons(FRAME)
+		expect(game.shots.size() == 4, "both weapons fire a pair")
+		for i in game.shots.size():
+			var direction := game.player.direction_to(foe.pos)
+			if i % 2 == 1: direction = direction.rotated(side * PI / 4)
+			expect(game.shots[i].vel.normalized().is_equal_approx(direction), "one aimed shot and one alternating diagonal per weapon")
+		game.shots.clear()
+	game.grant(245)
+	expect(game.shot_direction(0, 0).is_equal_approx(game.aim.rotated(-0.13)), "three-shot volley keeps standard fan")
+	game.free()
+
+
+func test_planet_reach() -> void:
+	var game := Game.new()
+	game.grant(73)
+	game.grant(233)
+	var foe := Game.Foe.new(Vector2.ZERO, Game.Kind.MELEE, 1000, 0, 6)
+	game.foes.append(foe)
+	for distance in [8, 80, 150]:
+		foe.pos = Vector2(distance, 0)
+		var before := foe.hp
+		for frame in 120:
+			game.elapsed += FRAME
+			game.tick_weapons(FRAME)
+		expect((foe.hp < before) == (distance <= 100), "planet contact at %d px" % distance)
+		expect(is_equal_approx(game.orbit_position(0).length(), 40.0), "meat cube keeps its own orbit")
+	game.free()
+
+
+func test_recipes() -> void:
+	for reverse in [false, true]:
+		var game := Game.new()
+		game.grant(68 if reverse else 149)
+		game.grant(149 if reverse else 68)
+		game.grant(114)
+		expect(game.weapon_cooldowns.size() == 3 and not game.owned.has(114), "fourth weapon cannot be granted")
+		var foe := Game.Foe.new(Vector2(50, 0), Game.Kind.MELEE, 10000, 0, 6)
+		game.foes.append(foe)
+		for i in 95: game.tick_weapons(FRAME)
+		var pistol := 0
+		var explosive := 0
+		for shot in game.shots:
+			if shot.weapon_id == 0 and is_equal_approx(shot.power, 3.5): pistol += 1
+			if shot.explosive and is_equal_approx(shot.power, 43.5): explosive += 1
+		expect(pistol >= 4 and explosive == 1, "pistol and Ipecac fire on independent clocks with own damage")
+		expect(foe.hp < 10000 and game.effects.any(func(fx): return fx.type == &"explode"), "technology beam triggers its Ipecac recipe")
+		game.free()
+
+
+func play_run(game: Game) -> void:
+	seed(5727)
+	var rewards := 0
+	var first_upgrade := 0.0
+	# Only movement, dash and selecting offered cards drive this playthrough.
+	for frame in 60000:
+		var point := Vector2.from_angle(game.elapsed * 0.68) * 108
+		if game.boss:
+			point = game.boss.pos + Vector2.from_angle(game.elapsed * 1.05) * (40 if not game.orbit_ids.is_empty() else (55 if game.owned.has(114) or game.owned.has(579) else 88))
+		var direction := game.player.direction_to(point)
+		var foe := game.nearest(game.player)
+		if foe and foe.pos.distance_to(game.player) < foe.body + 12:
+			game.start_dash(game.player.direction_to(foe.pos).rotated(PI * 0.7))
+		game.step(FRAME, direction)
+		if game.phase in [Game.Phase.REWARD, Game.Phase.LEVEL]:
+			if first_upgrade == 0.0: first_upgrade = game.elapsed
+			if game.phase == Game.Phase.REWARD: rewards += 1
+			var pick := 0
+			for preferred in [68,182,4,51,494,48,331,1,244,245,12,104,313,150,28,618,25]:
+				if preferred in game.choices:
+					pick = game.choices.find(preferred)
+					break
+			press(KEY_1 + pick)
+		if game.phase in [Game.Phase.VICTORY, Game.Phase.DEFEAT]: break
+	print("Seed 5727: %.1fs, %d kills, floor %d, %d upgrades, %d boss rewards, %d HP" % [game.elapsed, game.kills, game.stage, game.level - 1, rewards, game.hp])
+	expect(first_upgrade >= 15 and first_upgrade <= 30, "opening allows combat before the first choice")
+	var upgrades := 3 * Game.FLOOR_LEVELS
+	expect(game.phase == Game.Phase.VICTORY and rewards == 3 and game.level == upgrades + 1 and game.owned.size() == upgrades + rewards, "all floors and boss rewards completed")

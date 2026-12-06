@@ -1,75 +1,80 @@
 extends Node2D
 
-enum Phase { PLAY, LEVEL, VICTORY, DEFEAT }
-enum Kind { MELEE, ARCHER, ELITE, BOSS }
-
-const RUN_LENGTH := 75.0
+const Items = preload("res://items.gd")
+enum Phase { PLAY, LEVEL, REWARD, VICTORY, DEFEAT }
+enum Kind { MELEE, ARCHER, ELITE, BOSS, MINION }
 const BOW_DRAW_TIME := 0.36
 const DASH_TIME := 0.17
-const DASH_COOLDOWN := 1.55
-const SHIELD_DISTANCE := 430.0
-const ULT_THRESHOLD := 4
+const DASH_COOLDOWN := 1.5
 const HERO_SCREEN := Vector2(320, 204)
+const SCREEN := Vector2(640, 384)
 const START_HEALTH := 100
-const CONTACT_DAMAGE := 8
-const ARROW_DAMAGE := 12
-const HEAVY_CONTACT_DAMAGE := 16
-const BOSS_BLAST_DAMAGE := 24
-const LEVEL_HEAL := 10
-const VITALITY_BONUS := 15
-const UPGRADES := [
-	["疾行", "移动速度 +14%"],
-	["长锋", "剑刃与风的范围 +17%"],
-	["快剑", "自动攻击间隔 −14%"],
-	["锐刃", "斩击、风和突进伤害 +1"],
-	["引晶", "经验拾取范围 +35%"],
-	["护身", "生命上限 +15，额外回 15 HP"],
-]
+const LEVEL_HEAL := 17
+const FLOOR_LEVELS := 6
+const BOSS_WINDUP_TIME := 0.9
+const PISTOL_LOCK_RANGE := 140.0
+const FOE_CAP := 45
+const ESCORT_ANGLES := [-0.11, 0.11, -0.22, 0.22]
+# Indexed by stage - 1. A baseline pistol round (3.5) can clear a minion on every floor.
+const LEADER_HP := [10, 14, 18]
+const ELITE_HP := [40, 52, 64]
+const MINION_HP := [3.0, 3.25, 3.5]
+const LEADER_DAMAGE := [17, 19, 21]
+const CONTACT_DAMAGE := {
+	Kind.MELEE: LEADER_DAMAGE, Kind.ARCHER: LEADER_DAMAGE,
+	Kind.ELITE: [34, 37, 40], Kind.BOSS: [50, 55, 60], Kind.MINION: [8, 9, 10],
+}
+const BASE_XP := {Kind.MELEE: 5, Kind.ARCHER: 5, Kind.ELITE: 20, Kind.BOSS: 0, Kind.MINION: 1}
 
 class Foe:
 	var pos: Vector2
 	var kind: Kind
-	var hp: int
-	var max_hp: int
+	var hp: float
+	var max_hp: float
 	var speed: float
 	var body: float
+	var xp_reward: int
 	var aim := Vector2.DOWN
 	var skill := 0.0
-	var lift := 0.0
+	var frozen := 0.0
+	var poison := 0.0
+	var slow := 0.0
+	var fear := 0.0
+	var confusion := 0.0
+	var charm := 0.0
+	var marked := 0.0
+	var bite := 0.0
+	var orbit_hits := {}
 	var flash := 0.0
-	var dash_hit := -1
 	var bow_draw_left := 0.0
 
-	func _init(at: Vector2, type: Kind, health: int, pace: float, radius: float) -> void:
+	func _init(at: Vector2, type: Kind, health: float, pace: float, radius: float) -> void:
 		pos = at
 		kind = type
 		hp = health
 		max_hp = health
 		speed = pace
 		body = radius
+		xp_reward = BASE_XP[type]
 		skill = 1.1 if type == Kind.ARCHER else 3.0
 
 class Shot:
 	var pos: Vector2
 	var vel: Vector2
-	var life: float
-	var wind: bool
-	var hit: Array[Foe] = []
+	var power: float
+	var hostile := false
+	var weapon_id := 0
+	var shard := false
+	var explosive := false
+	var bounced := false
+	var returned := false
+	var life := 4.0
+	var hits: Array[Foe] = []
 
-	func _init(at: Vector2, velocity: Vector2, duration: float, is_wind: bool) -> void:
+	func _init(at: Vector2, velocity: Vector2, amount: float) -> void:
 		pos = at
 		vel = velocity
-		life = duration
-		wind = is_wind
-
-class Gem:
-	var pos: Vector2
-	var value: int
-	var attracted := false
-
-	func _init(at: Vector2, worth: int) -> void:
-		pos = at
-		value = worth
+		power = amount
 
 class Effect:
 	var type: StringName
@@ -88,48 +93,53 @@ class Effect:
 		duration = seconds
 
 var phase := Phase.PLAY
+var stage := 1
+var floor_levels := 0
+var level := 1
 var elapsed := 0.0
 var player := Vector2.ZERO
 var facing := Vector2.RIGHT
+var aim := Vector2.RIGHT
 var moving := false
-var speed := 123.0
-var attack_rate := 0.65
-var attack_left := 0.28
-var reach := 72.0
-var damage := 2
-var wind_stacks := 0
 var dash_left := 0.0
 var dash_cooldown := 0.0
 var dash_vector := Vector2.RIGHT
-var dash_id := 0
-var shield_charge := 0.0
 var immunity := 0.0
 var hp := START_HEALTH
 var max_hp := START_HEALTH
 var xp := 0
-var level := 1
-var pickup_range := 51.0
-var choices: Array[int] = []
 var kills := 0
-var ultimates := 0
-var ultimate_left := 0.0
-var ultimate_cooldown := 0.0
+var choices: Array[int] = []
+var owned := {}
+var weapon_cooldowns := {0: 0.0} # Equipment in pickup order, starting with the pistol.
+var next_diagonal_side := {} # Alternate independently for weapons with different firing rates.
+var extra_laser_left := 0.0
+var aura_left := 0.0
+var block_left := 0.0
+var burst_left := 0
+var burst_timer := 0.0
+var hit_count := 0
+var rage := 0.0
+var mantle := false
+var revived := false
+var treatment := Vector3.ZERO
+const ORBIT_POWER := {73: 2, 57: 2, 207: 3, 172: 4, 233: 5}
+var orbit_ids: Array[int] = []
+var first_planet := -1
+var planet_radius := 40.0
 var boss: Foe
 var boss_mark := Vector2.ZERO
 var boss_windup := 0.0
-var spawn_left := 0.25
+var boss_opening := false
+var spawn_left := 1.0
 var spawn_count := 0
 var foes: Array[Foe] = []
 var shots: Array[Shot] = []
-var gems: Array[Gem] = []
 var effects: Array[Effect] = []
+var hazards: Array[Dictionary] = []
 var sound_bank := {
 	&"slash": preload("res://assets/slash.wav"),
-	&"slash_hit": preload("res://assets/slash_hit.wav"),
-	&"wind_ready": preload("res://assets/wind_ready.wav"),
-	&"wind": preload("res://assets/wind.wav"),
 	&"dash": preload("res://assets/dash.wav"),
-	&"ultimate": preload("res://assets/ultimate.wav"),
 	&"hurt": preload("res://assets/hurt.wav"),
 	&"level": preload("res://assets/level.wav"),
 }
@@ -143,9 +153,8 @@ func _ready() -> void:
 			audio.stream = sound_bank[sound]
 			add_child(audio)
 			sound_players[sound] = audio
-	# The first few enemies are already on patrol when the run begins.
 	for at: Vector2 in [Vector2(106, -43), Vector2(-105, 94), Vector2(135, 64)]:
-		foes.append(Foe.new(at, Kind.MELEE, 3, 37.0, 6.0))
+		foes.append(Foe.new(at, Kind.MELEE, LEADER_HP[0], 37.0, 6.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -154,6 +163,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				if phase == Phase.PLAY:
 					start_dash(read_direction())
+			KEY_X:
+				if phase == Phase.REWARD:
+					finish_floor()
 			KEY_R:
 				if phase in [Phase.VICTORY, Phase.DEFEAT]:
 					get_tree().reload_current_scene()
@@ -161,7 +173,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				choose(event.physical_keycode - KEY_1)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mouse := get_viewport().get_mouse_position()
-		if phase == Phase.LEVEL:
+		if phase in [Phase.LEVEL, Phase.REWARD]:
+			if phase == Phase.REWARD and skip_rect().has_point(mouse):
+				finish_floor()
+				return
 			for index in choices.size():
 				if card_rect(index).has_point(mouse):
 					choose(index)
@@ -177,26 +192,6 @@ func _physics_process(delta: float) -> void:
 			step(delta, direction)
 
 
-func step(delta: float, direction: Vector2) -> void:
-	elapsed += delta
-	immunity = maxf(0.0, immunity - delta)
-	dash_cooldown = maxf(0.0, dash_cooldown - delta)
-	ultimate_cooldown = maxf(0.0, ultimate_cooldown - delta)
-	tick_effects(delta)
-	tick_player(delta, direction)
-	if phase != Phase.PLAY:
-		return
-	tick_spawns(delta)
-	tick_foes(delta)
-	if phase != Phase.PLAY:
-		return
-	tick_shots(delta)
-	if phase != Phase.PLAY:
-		return
-	check_ultimate()
-	tick_gems(delta)
-
-
 func read_direction() -> Vector2:
 	var left := Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)
 	var right := Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)
@@ -205,192 +200,682 @@ func read_direction() -> Vector2:
 	return Vector2(float(right) - float(left), float(down) - float(up)).normalized()
 
 
+func tick_effects(delta: float) -> void:
+	for index in range(effects.size() - 1, -1, -1):
+		effects[index].life -= delta
+		if effects[index].life <= 0.0:
+			effects.remove_at(index)
+
+
+func effect(type: StringName, at: Vector2, vector: Vector2, radius: float, duration: float) -> void:
+	effects.append(Effect.new(type, at, vector, radius, duration))
+
+
+func play_sound(sound: StringName, volume: float) -> void:
+	var audio: AudioStreamPlayer = sound_players.get(sound)
+	if audio != null:
+		audio.volume_db = volume
+		audio.play()
+
+
+func card_rect(index: int) -> Rect2:
+	return Rect2(14 + index * 206, 146, 198, 103)
+
+
+func skip_rect() -> Rect2:
+	return Rect2(250, 265, 140, 32)
+
+
+func restart_rect() -> Rect2:
+	return Rect2(254, 249, 132, 33)
+
+
 func start_dash(direction: Vector2) -> void:
-	if dash_cooldown > 0.0 or ultimate_left > 0.0:
+	if phase != Phase.PLAY or dash_cooldown > 0.0:
 		return
 	dash_vector = direction if direction != Vector2.ZERO else facing
 	dash_left = DASH_TIME
 	dash_cooldown = DASH_COOLDOWN
-	dash_id += 1
-	facing = dash_vector
-	# A charged swing can be buffered into the current dash.
-	if wind_stacks == 2:
-		attack_left = minf(attack_left, DASH_TIME * 0.52)
+	immunity = maxf(immunity, 0.5)
 	play_sound(&"dash", -9.0)
 
 
-func tick_player(delta: float, direction: Vector2) -> void:
-	if ultimate_left > 0.0:
-		ultimate_left = maxf(0.0, ultimate_left - delta)
-		if ultimate_left == 0.0:
-			for foe: Foe in foes.duplicate():
-				if foe.pos.distance_to(player) <= 113.0 + foe.body:
-					hit(foe, 12 + damage)
+func has_item(id: int) -> int:
+	return int(owned.has(id))
+
+
+func move_speed() -> float:
+	var bonus := has_item(28) + has_item(120) + has_item(101) + has_item(12)
+	if hp <= 33:
+		bonus += has_item(122)
+	return 120.0 * clampf(1 + bonus * 0.3 - (has_item(121) + has_item(129)) * 0.2 + treatment.z, 0.1, 2.0)
+
+
+func fire_rate() -> float:
+	var tears := 0.7 * has_item(1) + 1.7 * has_item(120) + 0.5 * (has_item(101) + has_item(309) + has_item(12)) + treatment.y
+	var rate := clampf(2.73 + tears, 0.5, 5.0)
+	if owned.has(330): rate *= 5.5
+	if owned.has(2): rate *= 0.51
+	if owned.has(153): rate *= 0.42
+	if owned.has(169) and not owned.has(245): rate *= 0.42
+	return minf(120.0, rate)
+
+
+func damage(weapon_id := 0) -> float:
+	var bonus := has_item(51) + has_item(121) + has_item(182) + rage + treatment.x
+	bonus += 0.2 * has_item(101) + 0.5 * has_item(331) - 0.4 * has_item(120)
+	if owned.has(493): bonus += floorf((max_hp - hp) / 17.0) * 0.4
+	var value := 3.5 * sqrt(maxf(0.05, 1.0 + 1.2 * bonus))
+	if weapon_id == 149: value += 40.0
+	if owned.has(169) and owned.has(245): value += 5.0
+	if owned.has(4) or owned.has(12): value *= 1.5
+	if owned.has(182): value *= 2.3
+	if owned.has(169): value *= 2.0
+	if owned.has(330): value *= 0.2
+	if owned.has(245): value *= 0.8
+	if owned.has(122) and hp <= 33: value *= 1.5
+	if owned.has(373): value *= 1.0 + mini(10, hit_count) * 0.1
+	return value
+
+
+func multishot() -> int:
+	return 1 + has_item(245) + 2 * has_item(2) + 3 * has_item(153) + has_item(358)
+
+
+func xp_target() -> int:
+	return (35 + (level - 1) * 2) * squads_per_wave()
+
+
+func squads_per_wave() -> int:
+	return 1 if level == 1 else stage + 1
+
+
+func step(delta: float, direction: Vector2) -> void:
+	if phase != Phase.PLAY:
 		return
-	moving = direction != Vector2.ZERO or dash_left > 0.0
-	if dash_left > 0.0:
-		var from := player
-		player += dash_vector * 720.0 * minf(delta, dash_left)
-		effect(&"trail", from, player, 0, 0.17)
-		for foe: Foe in foes.duplicate():
-			var nearest := Geometry2D.get_closest_point_to_segment(foe.pos, from, player)
-			if foe.dash_hit != dash_id and foe.pos.distance_to(nearest) <= 12.0 + foe.body:
-				foe.dash_hit = dash_id
-				hit(foe, damage)
-		dash_left = maxf(0.0, dash_left - delta)
-	elif direction != Vector2.ZERO:
+	elapsed += delta
+	immunity = maxf(0, immunity - delta)
+	dash_cooldown = maxf(0, dash_cooldown - delta)
+	block_left = maxf(0, block_left - delta)
+	tick_effects(delta)
+	moving = direction != Vector2.ZERO or dash_left > 0
+	if dash_left > 0:
+		var previous := player
+		player += dash_vector * (80.0 / DASH_TIME) * minf(delta, dash_left)
+		dash_left = maxf(0, dash_left - delta)
+		effect(&"trail", previous, player, 0, 0.17)
+	elif moving:
 		facing = direction
-		var distance := speed * delta
-		player += direction * distance
-		shield_charge = minf(SHIELD_DISTANCE, shield_charge + distance)
-	attack_left = maxf(0.0, attack_left - delta)
-	if attack_left == 0.0 and phase == Phase.PLAY:
-		auto_attack()
+		player += direction * move_speed() * delta
+	tick_spawns(delta)
+	tick_weapons(delta)
+	if phase == Phase.PLAY: tick_shots(delta)
+	if phase == Phase.PLAY: tick_hazards(delta)
+	if phase == Phase.PLAY: tick_foes(delta)
+	if phase == Phase.PLAY: check_level()
 
 
-func auto_attack() -> void:
-	attack_left = attack_rate
-	var charged := wind_stacks == 2
-	var radius := reach if not charged else 440.0
-	var target: Foe
-	var best := INF
-	for foe in foes:
-		var distance := player.distance_to(foe.pos)
-		if distance <= radius + foe.body and distance < best:
-			target = foe
-			best = distance
-	var aim := facing
-	if target != null and player.distance_squared_to(target.pos) > 0.001:
-		aim = player.direction_to(target.pos)
-	if charged:
-		if dash_left > 0.0:
-			cast_ring()
-		else:
-			cast_wind(aim)
+func check_level() -> void:
+	if floor_levels < FLOOR_LEVELS and xp >= xp_target() and boss == null:
+		xp -= xp_target()
+		phase = Phase.LEVEL
+		choices = Items.draw(owned, false, stage)
+		if choices.is_empty():
+			complete_level()
+			return
+		play_sound(&"level", -9)
+
+
+func choose(index: int) -> void:
+	if phase not in [Phase.LEVEL, Phase.REWARD] or index < 0 or index >= choices.size():
 		return
-	var landed := false
-	for foe: Foe in foes.duplicate():
-		var offset := foe.pos - player
-		if offset.length() <= reach + foe.body and (offset.length_squared() < 144.0 or aim.dot(offset.normalized()) >= 0.33):
-			landed = true
-			hit(foe, damage)
-	effect(&"slash", player, aim, reach, 0.24)
-	wind_stacks = wind_stacks + 1 if landed else 0
-	play_sound(&"slash", -20.0)
-	if landed:
-		play_sound(&"slash_hit", -13.0)
-		if wind_stacks == 2:
-			play_sound(&"wind_ready", -15.0)
+	claim_card(choices[index])
 
 
-func cast_wind(aim: Vector2) -> void:
-	wind_stacks = 0
-	shots.append(Shot.new(player + aim * 8.0, aim * 338.0, 1.4, true))
-	effect(&"gust", player, aim, 37.0, 0.26)
-	play_sound(&"wind", -8.0)
-
-
-func cast_ring() -> void:
-	wind_stacks = 0
-	var radius := reach * 1.37
-	effect(&"ring", player, Vector2.ZERO, radius, 0.44)
-	for foe: Foe in foes.duplicate():
-		if foe.pos.distance_to(player) <= radius + foe.body:
-			launch(foe)
-	play_sound(&"wind", -5.0)
-
-
-func launch(foe: Foe) -> void:
-	foe.lift = 1.28
-	foe.bow_draw_left = 0.0
-	hit(foe, damage)
-
-
-func check_ultimate() -> void:
-	if ultimate_cooldown > 0.0 or ultimate_left > 0.0:
-		return
-	var airborne: Array[Foe] = []
-	for foe in foes:
-		if foe.lift > 0.0:
-			airborne.append(foe)
-	if airborne.size() < ULT_THRESHOLD:
-		return
-	var target := airborne[0]
-	var best := 0
-	for candidate in airborne:
-		var nearby := 0
-		for other in airborne:
-			if candidate.pos.distance_squared_to(other.pos) <= 113.0 * 113.0:
-				nearby += 1
-		if nearby > best:
-			target = candidate
-			best = nearby
-	var from := player
-	player = target.pos
-	ultimate_left = 0.55
-	ultimate_cooldown = 7.5
-	dash_left = 0.0
-	ultimates += 1
-	effect(&"dash_flash", from, player, 0, 0.27)
-	effect(&"ultimate", player, Vector2.ZERO, 113, 0.72)
-	play_sound(&"ultimate", -8.0)
-
-
-func tick_spawns(delta: float) -> void:
-	if elapsed >= RUN_LENGTH and boss == null:
-		boss = Foe.new(spawn_position(0.0), Kind.BOSS, 66, 39.0, 16.0)
-		foes.append(boss)
-	spawn_left -= delta
-	if spawn_left > 0.0:
-		return
-	var interval := 0.78
-	if elapsed >= 62.0:
-		interval = 0.45
-	elif elapsed >= 47.0:
-		interval = 0.61
-	elif elapsed >= 32.0:
-		interval = 0.41
-	elif elapsed >= 16.0:
-		interval = 0.59
-	spawn_left = interval
-	if foes.size() >= 90:
-		return
-	spawn_count += 1
-	var at := spawn_position(randf_range(0.0, TAU))
-	if elapsed >= 47.0 and spawn_count % 6 == 0:
-		foes.append(Foe.new(at, Kind.ELITE, 13, 42.0, 11.0))
-	elif elapsed >= 16.0 and spawn_count % 8 == 0:
-		foes.append(Foe.new(at, Kind.ARCHER, 5, 39.0, 6.0))
+func claim_card(id: int) -> void:
+	grant(id)
+	if phase == Phase.REWARD:
+		finish_floor()
 	else:
-		foes.append(Foe.new(at, Kind.MELEE, 3 + int(elapsed >= 27.0) + int(elapsed >= 54.0), 38.0 + elapsed * 0.23, 6.0))
+		complete_level()
+
+
+func complete_level() -> void:
+	choices.clear()
+	level += 1
+	floor_levels += 1
+	hp = mini(max_hp, hp + LEVEL_HEAL)
+	phase = Phase.PLAY
+	if floor_levels == FLOOR_LEVELS:
+		boss = Foe.new(player + Vector2(200, -80), Kind.BOSS, 400 + (stage - 1) * 100, 44 + stage * 4, 16)
+		foes.append(boss)
+		if stage == 3:
+			boss_opening = true
+			start_boss_windup(boss)
+	else:
+		check_level()
+
+
+func can_grant(id: int) -> bool:
+	return Items.CARDS.has(id) and not owned.has(id) and (not Items.WEAPONS.has(id) or weapon_cooldowns.size() < Items.WEAPON_LIMIT)
+
+
+func grant(id: int) -> void:
+	if not can_grant(id): return
+	if Items.WEAPONS.has(id):
+		weapon_cooldowns[id] = charge_time(id) if id in [69, 149, 118, 395] else 0.0
+	owned[id] = true
+	if id in [25, 121, 129, 101, 182, 12]:
+		var increase := 66 if id == 129 else 33
+		max_hp += increase
+		hp += increase
+	match id:
+		73, 57, 207, 172: orbit_ids.append(id)
+		233:
+			first_planet = orbit_ids.size()
+			orbit_ids.append_array([id, id])
+		313: mantle = true
+		240:
+			var attributes := [0, 1, 2]
+			attributes.shuffle()
+			treatment = Vector3(0.5, 0.5, 0.2)
+			treatment[attributes[0]] *= -1
+
+
+func finish_floor() -> void:
+	if phase != Phase.REWARD: return
+	choices.clear()
+	if stage == 3:
+		phase = Phase.VICTORY
+		return
+	stage += 1
+	floor_levels = 0
+	spawn_count = 0
+	spawn_left = 0.0
+	boss_windup = 0.0
+	mantle = owned.has(313)
+	burst_left = 0
+	shots.clear()
+	hazards.clear()
+	effects.clear()
+	phase = Phase.PLAY
+	check_level()
+
+
+func nearest(at: Vector2, excluded: Array = [], pistol_range_only := false) -> Foe:
+	var best := INF
+	var target: Foe
+	for foe in foes:
+		if foe in excluded: continue
+		if pistol_range_only and player.distance_squared_to(foe.pos) > PISTOL_LOCK_RANGE * PISTOL_LOCK_RANGE: continue
+		var dist := foe.pos.distance_squared_to(at)
+		if dist < best:
+			target = foe
+			best = dist
+	return target
 
 
 func spawn_position(angle: float) -> Vector2:
-	var direction := Vector2.from_angle(angle)
-	var distance := minf(345.0 / maxf(absf(direction.x), 0.001), 232.0 / maxf(absf(direction.y), 0.001))
-	return player + direction * distance
+	var dir := Vector2.from_angle(angle)
+	var distance := minf(306.0 / maxf(absf(dir.x), 0.001), 164.0 / maxf(absf(dir.y), 0.001))
+	return player + dir * distance
+
+
+func tick_spawns(delta: float) -> void:
+	if boss != null: return
+	spawn_left -= delta
+	if spawn_left > 0: return
+	spawn_left = [4.7, 3.3, 2.6][stage - 1]
+	var size := squads_per_wave()
+	var angle := randf_range(0, TAU)
+	for i in size:
+		if foes.size() >= FOE_CAP: break
+		var heading := angle + TAU * i / size
+		var leader := make_leader(spawn_position(heading))
+		foes.append(leader)
+		if level == 1: continue
+		var escorts := 2 if level < 4 else ESCORT_ANGLES.size()
+		var escort_count := mini(escorts, FOE_CAP - foes.size())
+		# The inner pair shares the leader's XP. The outer pair adds XP to a cleared squad.
+		leader.xp_reward -= mini(2, escort_count) * BASE_XP[Kind.MINION]
+		for index in escort_count:
+			var offset: float = ESCORT_ANGLES[index]
+			var minion := Foe.new(spawn_position(heading + offset), Kind.MINION, MINION_HP[stage - 1], 49 + stage * 4, 5)
+			foes.append(minion)
+
+
+func make_leader(at: Vector2) -> Foe:
+	spawn_count += 1
+	if spawn_count % 9 == 0:
+		return Foe.new(at, Kind.ELITE, ELITE_HP[stage - 1], 48 + stage * 4, 11)
+	if spawn_count % (6 - stage) == 0:
+		return Foe.new(at, Kind.ARCHER, LEADER_HP[stage - 1], 46 + stage * 3, 6)
+	return Foe.new(at, Kind.MELEE, LEADER_HP[stage - 1], 48 + stage * 6, 6)
+
+
+func hurt(amount: int) -> void:
+	if phase != Phase.PLAY or immunity > 0: return
+	immunity = 1.0 + has_item(327)
+	if mantle:
+		mantle = false
+		effect(&"shield", player, Vector2.ZERO, 25, 0.55)
+		return
+	hp = maxi(0, hp - (ceili(amount * 0.5) if owned.has(108) else amount))
+	hit_count = 0
+	if owned.has(157): rage = minf(6, rage + 0.5)
+	effect(&"hurt", player, Vector2.ZERO, 25, 0.29)
+	play_sound(&"hurt", -11)
+	if hp == 0:
+		if owned.has(11) and not revived:
+			revived = true
+			hp = 50
+		else:
+			phase = Phase.DEFEAT
+
+
+func hit(foe: Foe, amount: float) -> void:
+	if phase != Phase.PLAY or foe.hp <= 0 or not foes.has(foe): return
+	foe.hp -= amount * (1.2 if foe.marked > 0 else 1.0)
+	if amount >= 0.1: foe.flash = 0.12
+	if foe.hp > 0: return
+	foes.erase(foe)
+	kills += 1
+	effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8, 0.28)
+	if foe == boss:
+		boss = null
+		boss_opening = false
+		boss_windup = 0
+		foes.clear()
+		shots.clear()
+		hazards.clear()
+		phase = Phase.REWARD
+		choices = Items.draw(owned, true, stage)
+		play_sound(&"level", -8)
+		return
+	xp += foe.xp_reward
+	if owned.has(596):
+		for other in foes:
+			if other.pos.distance_to(foe.pos) < 40: other.frozen = 2.0
+
+
+func charge_time(weapon_id: int) -> float:
+	var base := 0.75
+	if weapon_id == 149: base = 1.5
+	if weapon_id == 118: base = 1.0
+	return maxf(0.3, base - (fire_rate() - 2.73) * 0.05)
+
+
+func tick_weapons(delta: float) -> void:
+	var target := nearest(player)
+	if first_planet >= 0:
+		var limit := 120.0 if owned.has(221) else 100.0
+		var radius := 40.0
+		if target and player.distance_to(target.pos) <= limit + target.body + 7:
+			radius = clampf(player.distance_to(target.pos), 8.0, limit)
+		planet_radius = move_toward(planet_radius, radius, 240.0 * delta)
+	if target == null: return
+	aim = player.direction_to(target.pos)
+	if weapon_cooldowns.size() == 1 and player.distance_to(target.pos) > PISTOL_LOCK_RANGE:
+		aim = facing
+	if aim == Vector2.ZERO: aim = facing
+	if owned.has(331):
+		aura_left -= delta
+		if aura_left <= 0:
+			aura_left = 0.5
+			area(player, aura_radius(), 0.5 + has_item(182))
+	if owned.has(244) and phase == Phase.PLAY:
+		extra_laser_left -= delta
+		if extra_laser_left <= 0:
+			extra_laser_left = 1
+			var laser_aim := player.direction_to(target.pos)
+			beam(player, laser_aim if laser_aim != Vector2.ZERO else facing, damage(), 244)
+	if phase == Phase.PLAY and not orbit_ids.is_empty(): tick_orbits()
+	for id: int in weapon_cooldowns:
+		if phase != Phase.PLAY: return
+		if ORBIT_POWER.has(id): continue
+		if not foes.has(target):
+			target = nearest(player)
+			if target == null: return
+			aim = player.direction_to(target.pos)
+			if aim == Vector2.ZERO: aim = facing
+		tick_weapon(id, delta, target)
+
+
+func tick_weapon(weapon_id: int, delta: float, target: Foe) -> void:
+	if weapon_id == 118 and burst_left > 0:
+		burst_timer -= delta
+		if burst_timer <= 0:
+			fire_beams(damage(), weapon_id)
+			burst_left -= 1
+			burst_timer += 0.6 / 9
+		return
+	weapon_cooldowns[weapon_id] -= delta
+	if weapon_cooldowns[weapon_id] > 0: return
+	if weapon_id == 0 and player.distance_to(target.pos) > PISTOL_LOCK_RANGE: return
+	var power := damage(weapon_id)
+	match weapon_id:
+		68, 118, 395:
+			if weapon_id == 395:
+				weapon_cooldowns[weapon_id] = charge_time(weapon_id)
+				for index in multishot():
+					var dir := shot_direction(index, weapon_id)
+					hazards.append({"kind":"ring", "pos":player, "dir":dir, "life":0.9, "hits":{}, "power":power, "returned":false, "bounced":false})
+			elif weapon_id == 118 and not owned.has(330):
+				burst_left = 9
+				burst_timer = 0
+				weapon_cooldowns[weapon_id] = charge_time(weapon_id)
+			else:
+				weapon_cooldowns[weapon_id] = 0.2 * 2.73 / fire_rate()
+				fire_beams(power * (1.0 if weapon_id == 118 else 0.6), weapon_id)
+		114, 579:
+			weapon_cooldowns[weapon_id] = 0.8 * 2.73 / fire_rate()
+			effect(&"ring", player, aim, 60, 0.28)
+			for index in multishot():
+				for foe: Foe in foes.duplicate():
+					if foe.pos.distance_to(player) <= 60 + foe.body:
+						strike(foe, power * 2 * (1.1 if owned.has(5) else 1.0), weapon_id)
+						foe.pos += player.direction_to(foe.pos) * (12 if owned.has(221) else 8)
+				if weapon_id == 579: bullet(player, shot_direction(index, weapon_id), power, weapon_id)
+			if weapon_id == 114 and owned.has(118):
+				for angle: float in [-0.2, 0.0, 0.2]: bullet(player, aim.rotated(angle), power, weapon_id)
+		_:
+			weapon_cooldowns[weapon_id] = charge_time(weapon_id) if weapon_id in [69, 149] else 1.0 / fire_rate()
+			for index in multishot():
+				var shot := bullet(player, shot_direction(index, weapon_id), power * (2.5 if weapon_id == 69 else 1.0), weapon_id)
+				shot.explosive = weapon_id == 149
+			play_sound(&"slash", -25)
+
+
+func shot_direction(index: int, weapon_id: int) -> Vector2:
+	var count := multishot()
+	if owned.has(358) and count == 2:
+		if index == 0: return aim
+		var side: int = next_diagonal_side.get(weapon_id, -1)
+		next_diagonal_side[weapon_id] = -side
+		return aim.rotated(side * PI / 4)
+	return aim.rotated((index - (count - 1) * 0.5) * 0.13)
+
+
+func fire_beams(amount: float, weapon_id: int) -> void:
+	if owned.has(48): amount *= 1.15
+	if weapon_id == 118 and owned.has(68): amount *= 1.5
+	if weapon_id == 118 and owned.has(69): amount *= 1.5
+	for index in multishot():
+		beam(player, shot_direction(index, weapon_id), amount, weapon_id)
+
+
+func view_rect() -> Rect2:
+	return Rect2(player - HERO_SCREEN, SCREEN)
+
+
+func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int) -> void:
+	var blood := weapon_id == 118
+	var rect := view_rect()
+	var passes := 1 + has_item(221) + has_item(5)
+	for pass_index in passes:
+		if phase != Phase.PLAY: return
+		var dx := INF
+		var dy := INF
+		if absf(dir.x) > 0.0001:
+			dx = ((rect.end.x if dir.x > 0 else rect.position.x) - at.x) / dir.x
+		if absf(dir.y) > 0.0001:
+			dy = ((rect.end.y if dir.y > 0 else rect.position.y) - at.y) / dir.y
+		var end := at + dir * maxf(0.01, minf(dx, dy))
+		var width := 5.0 if blood else 2.0
+		if blood and owned.has(69): width *= 1.5
+		effect(&"blood" if blood else &"beam", at, end, width, 0.13)
+		for foe: Foe in foes.duplicate():
+			if Geometry2D.get_closest_point_to_segment(foe.pos, at, end).distance_to(foe.pos) <= foe.body + width:
+				strike(foe, amount, weapon_id)
+		at = end
+		if pass_index == 0 and owned.has(221):
+			dir = dir.bounce(Vector2.RIGHT if dx < dy else Vector2.DOWN)
+		else:
+			dir = -dir
+
+
+func bullet(at: Vector2, dir: Vector2, amount: float, weapon_id: int, shard := false) -> Shot:
+	var shot := Shot.new(at, dir * 285, amount)
+	shot.weapon_id = weapon_id
+	shot.shard = shard
+	shots.append(shot)
+	return shot
+
+
+func orbit_count() -> int:
+	return 0 if orbit_ids.is_empty() else mini(20, orbit_ids.size() + multishot() - 1)
+
+
+func orbit_position(index: int) -> Vector2:
+	var radius := 48.0 if owned.has(221) else 40.0
+	var spin := 2.8
+	var slot := index % orbit_ids.size()
+	if first_planet >= 0 and slot >= first_planet and slot < first_planet + 2:
+		radius = planet_radius
+		spin = TAU
+	return player + Vector2.from_angle(elapsed * spin + index * TAU / orbit_count()) * radius
+
+
+func tick_orbits() -> void:
+	for index in orbit_count():
+		var at := orbit_position(index)
+		for foe: Foe in foes.duplicate():
+			if foe.pos.distance_to(at) > foe.body + 7 or foe.orbit_hits.get(index, 0.0) > elapsed: continue
+			foe.orbit_hits[index] = elapsed + 0.5
+			var id := orbit_ids[index % orbit_ids.size()]
+			var power := float(ORBIT_POWER[id]) * damage() / 3.5
+			if owned.has(48): power *= 1.15
+			if owned.has(5): power *= 1.1
+			strike(foe, power, id)
+
+
+func aura_radius() -> float:
+	return 90.0 if owned.has(182) else 60.0
+
+
+func area(at: Vector2, radius: float, amount: float) -> void:
+	for foe: Foe in foes.duplicate():
+		if at.distance_to(foe.pos) <= radius + foe.body: hit(foe, amount)
+
+
+func blast(at: Vector2, amount: float) -> void:
+	effect(&"explode", at, Vector2.ZERO, 28, 0.22)
+	area(at, 28, amount)
+
+
+func strike(foe: Foe, power: float, weapon_id: int, secondary := false) -> void:
+	if phase != Phase.PLAY or not foes.has(foe): return
+	if owned.has(150) and randf() < 0.15: power *= 3.2
+	if owned.has(496) and foe != boss and randf() < 0.15: power = maxf(power, foe.hp)
+	var at := foe.pos
+	hit(foe, power)
+	if phase != Phase.PLAY: return
+	hit_count += 1
+	if foe.hp > 0:
+		if owned.has(103) and randf() < 0.35: foe.poison = 2.0
+		if owned.has(231) and randf() < 0.35: foe.slow = 3.0
+		if owned.has(201) and randf() < 0.25: foe.confusion = 2.0
+		if owned.has(228) and randf() < 0.2: foe.fear = 2.0
+		if owned.has(200) and randf() < 0.2: foe.charm = 2.0
+		if owned.has(618): foe.marked = 3.0
+		if owned.has(309): foe.pos += player.direction_to(at) * 4
+	elif owned.has(169) and foe.hp < 0:
+		var next := nearest(at)
+		if next: hit(next, -foe.hp)
+	if secondary or phase != Phase.PLAY: return
+	if owned.has(374) and randf() < 0.1:
+		effect(&"beam", at - Vector2(0, 45), at, 3, 0.18)
+		hit(foe, 3.5)
+	if owned.has(257) and randf() < 0.2: blast(at, power * 1.5)
+	if owned.has(401) and randf() < 0.2:
+		hazards.append({"kind":"bomb", "pos":at, "target":foe, "life":0.55, "power":power * 1.5})
+	if owned.has(616) and randf() < 0.15:
+		hazards.append({"kind":"fire", "pos":at, "life":2.0, "tick":0.0, "power":power * 0.4})
+	if owned.has(494):
+		var excluded := [foe]
+		var from := at
+		for hop in 2:
+			var next := nearest(from, excluded)
+			if next == null or next.pos.distance_to(from) > 85: break
+			effect(&"beam", from, next.pos, 1, 0.16)
+			hit(next, power)
+			excluded.append(next)
+			from = next.pos
+	if owned.has(149) and weapon_id in [68, 114]:
+		blast(at, 1.5)
+	var fragments := 2 * has_item(104) + 4 * has_item(224)
+	if fragments > 0:
+		if weapon_id in [68, 118, 395, 244, 114, 579]:
+			effect(&"explode", at, Vector2.ZERO, 24, 0.16)
+			area(at, 24, power * 0.25 * fragments)
+		else:
+			for index in fragments:
+				var dir := aim.rotated((index + 0.5) * TAU / fragments)
+				var fragment := bullet(at + dir * 4, dir, power * 0.5, weapon_id, true)
+				fragment.hits.append(foe)
+
+
+func tick_shots(delta: float) -> void:
+	for shot: Shot in shots.duplicate():
+		if phase != Phase.PLAY: return
+		var previous := shot.pos
+		if not shot.hostile and not shot.returned:
+			var target := nearest(shot.pos, shot.hits, shot.weapon_id == 0)
+			if target:
+				shot.vel = shot.vel.rotated(clampf(shot.vel.angle_to(target.pos - shot.pos), -delta * 2.5, delta * 2.5))
+		shot.pos += shot.vel * delta
+		shot.life -= delta
+		if shot.hostile:
+			var path := Geometry2D.get_closest_point_to_segment(player, previous, shot.pos)
+			if owned.has(57) and block_left <= 0:
+				for index in orbit_count():
+					if orbit_position(index).distance_to(shot.pos) < 10:
+						block_left = 1.0
+						shot.life = 0
+						break
+			if shot.life > 0 and path.distance_to(player) < 9:
+				hurt(int(shot.power))
+				shot.life = 0
+		else:
+			for foe: Foe in foes.duplicate():
+				if foe in shot.hits: continue
+				var point := Geometry2D.get_closest_point_to_segment(foe.pos, previous, shot.pos)
+				if point.distance_to(foe.pos) > foe.body + 3: continue
+				shot.hits.append(foe)
+				strike(foe, shot.power, shot.weapon_id, shot.shard)
+				if shot.explosive and phase == Phase.PLAY:
+					# The direct target already took the impact.
+					for nearby: Foe in foes.duplicate():
+						if nearby != foe and nearby.pos.distance_to(foe.pos) <= 28 + nearby.body:
+							hit(nearby, shot.power)
+					effect(&"explode", foe.pos, Vector2.ZERO, 28, 0.22)
+					if foe.pos.distance_to(player) < 35: hurt(17)
+				if not owned.has(48) or shot.explosive:
+					shot.life = 0
+					break
+				shot.power *= 0.85
+			var rect := view_rect()
+			if not rect.has_point(shot.pos):
+				if owned.has(221) and not shot.bounced:
+					shot.bounced = true
+					if shot.pos.x < rect.position.x or shot.pos.x >= rect.end.x: shot.vel.x *= -1
+					if shot.pos.y < rect.position.y or shot.pos.y >= rect.end.y: shot.vel.y *= -1
+					shot.pos = shot.pos.clamp(rect.position, rect.end - Vector2.ONE)
+				elif owned.has(5) and not shot.returned:
+					shot.returned = true
+					shot.vel = shot.pos.direction_to(player) * 285
+					shot.pos = shot.pos.clamp(rect.position, rect.end - Vector2.ONE)
+					shot.hits.clear()
+				else: shot.life = 0
+		if shot.life <= 0: shots.erase(shot)
+
+
+func tick_hazards(delta: float) -> void:
+	for zone: Dictionary in hazards.duplicate():
+		if phase != Phase.PLAY: return
+		zone.life -= delta
+		match zone.kind:
+			"bomb":
+				if zone.target.hp > 0: zone.pos = zone.target.pos
+				if zone.life <= 0: blast(zone.pos, zone.power)
+			"fire":
+				zone.tick -= delta
+				if zone.tick <= 0:
+					area(zone.pos, 20, zone.power)
+					zone.tick = 0.4
+			"ring":
+				zone.pos += zone.dir * 180 * delta
+				var rect := view_rect()
+				if owned.has(221) and not zone.bounced and not rect.has_point(zone.pos):
+					if zone.pos.x < rect.position.x or zone.pos.x >= rect.end.x: zone.dir.x *= -1
+					if zone.pos.y < rect.position.y or zone.pos.y >= rect.end.y: zone.dir.y *= -1
+					zone.bounced = true
+				if owned.has(5) and not zone.returned and zone.life <= 0.45:
+					zone.dir = zone.pos.direction_to(player)
+					zone.returned = true
+				var radius := 10 + (0.9 - float(zone.life)) * 38
+				for foe: Foe in foes.duplicate():
+					if absf(foe.pos.distance_to(zone.pos) - radius) >= foe.body + 5: continue
+					if zone.hits.get(foe, 0.0) > elapsed: continue
+					zone.hits[foe] = elapsed + 0.2
+					var power := float(zone.power) * lerpf(0.75, 1.5, 1 - float(zone.life) / 0.9)
+					if owned.has(118): power *= 1.5
+					if owned.has(48): power *= 1.15
+					strike(foe, power, 395)
+		if zone.life <= 0: hazards.erase(zone)
 
 
 func tick_foes(delta: float) -> void:
 	for foe: Foe in foes.duplicate():
 		foe.flash = maxf(0.0, foe.flash - delta)
-		foe.lift = maxf(0.0, foe.lift - delta)
+		if phase != Phase.PLAY: return
+		if foe.hp <= 0: continue
+		if foe.poison > 0:
+			hit(foe, 1.5 * minf(delta, foe.poison))
+			foe.poison = maxf(0, foe.poison - delta)
+			if foe.hp <= 0: continue
+		foe.frozen = maxf(0, foe.frozen - delta)
+		foe.marked = maxf(0, foe.marked - delta)
+		foe.slow = maxf(0, foe.slow - delta)
+		foe.charm = maxf(0, foe.charm - delta)
+		foe.fear = maxf(0, foe.fear - delta)
+		foe.confusion = maxf(0, foe.confusion - delta)
 		var offset := player - foe.pos
 		if foe != boss and offset.length_squared() > 980.0 * 980.0:
 			foes.erase(foe)
 			continue
-		if foe.lift > 0.0:
+		if boss_opening and foe == boss:
+			# The entrance marker is already on the ground; control cannot pause its fuse.
+			var direction := foe.pos.direction_to(player)
+			if direction != Vector2.ZERO: foe.aim = direction
+			tick_boss(foe, delta)
+			continue
+		if foe.frozen > 0.0:
 			continue
 		var distance := offset.length()
 		var direction := offset.normalized()
 		if direction != Vector2.ZERO and foe.bow_draw_left <= 0.0:
 			foe.aim = direction
+		if foe.charm > 0 or foe.fear > 0 or foe.confusion > 0:
+			foe.bow_draw_left = 0
+			if foe.charm > 0:
+				var other := nearest(foe.pos, [foe])
+				foe.bite -= delta
+				if other == null: continue
+				direction = foe.pos.direction_to(other.pos)
+				if foe.pos.distance_to(other.pos) < foe.body + other.body + 3 and foe.bite <= 0:
+					hit(other, 3.5)
+					foe.bite = 0.5
+			elif foe.fear > 0: direction = -direction
+			else: direction = Vector2.from_angle(floorf((elapsed + foe.speed) * 2.0) * 2.4)
+			foe.pos += direction * delta * foe.speed * (0.5 if foe.slow > 0 else 1.0)
+			continue
 		match foe.kind:
 			Kind.ARCHER:
 				if foe.bow_draw_left > 0.0:
 					foe.bow_draw_left = maxf(0.0, foe.bow_draw_left - delta)
 					if foe.bow_draw_left == 0.0:
-						shots.append(Shot.new(foe.pos + foe.aim * 9.0, foe.aim * 142.0, 3.0, false))
+						enemy_arrow(foe.pos + foe.aim * 9.0, foe.aim)
 						foe.skill = 2.1
 				else:
 					foe.skill -= delta
@@ -413,163 +898,41 @@ func tick_foes(delta: float) -> void:
 			if squared < spacing * spacing and squared > 0.001:
 				separation += apart.normalized() * (1.0 - sqrt(squared) / spacing)
 		if foe.bow_draw_left <= 0.0:
-			foe.pos += (direction + separation * 1.35).limit_length(1.0) * foe.speed * delta
+			foe.pos += (direction + separation * 1.35).limit_length(1.0) * foe.speed * delta * (0.5 if foe.slow > 0 else 1.0)
 		if foe.pos.distance_to(player) < foe.body + 7.0:
-			hurt(HEAVY_CONTACT_DAMAGE if foe.kind in [Kind.ELITE, Kind.BOSS] else CONTACT_DAMAGE)
+			hurt(CONTACT_DAMAGE[foe.kind][stage - 1])
 			if phase == Phase.DEFEAT:
 				return
+
+
+func start_boss_windup(foe: Foe) -> void:
+	boss_mark = player
+	boss_windup = BOSS_WINDUP_TIME
+	foe.skill = 2.55
 
 
 func tick_boss(foe: Foe, delta: float) -> bool:
 	if boss_windup > 0.0:
 		boss_windup = maxf(0.0, boss_windup - delta)
 		if boss_windup == 0.0:
+			boss_opening = false
 			effect(&"blast", boss_mark, Vector2.ZERO, 52, 0.35)
 			if player.distance_to(boss_mark) < 52.0:
-				hurt(BOSS_BLAST_DAMAGE)
+				hurt(CONTACT_DAMAGE[Kind.BOSS][stage - 1])
+			if stage >= 2:
+				var count := 4 if stage == 2 else 8
+				for index in count:
+					enemy_arrow(foe.pos, Vector2.from_angle(foe.aim.angle() + index * TAU / count))
 		return true
 	foe.skill -= delta
 	if foe.skill <= 0.0 and player.distance_to(foe.pos) < 320.0:
-		boss_mark = player
-		boss_windup = 0.90
-		foe.skill = 2.55
+		start_boss_windup(foe)
 		return true
 	return false
 
 
-func tick_shots(delta: float) -> void:
-	for index in range(shots.size() - 1, -1, -1):
-		var shot := shots[index]
-		var previous := shot.pos
-		shot.pos += shot.vel * delta
-		shot.life -= delta
-		if shot.wind:
-			for foe: Foe in foes.duplicate():
-				if foe in shot.hit:
-					continue
-				var point := Geometry2D.get_closest_point_to_segment(foe.pos, previous, shot.pos)
-				if point.distance_to(foe.pos) <= reach * 0.36 + foe.body:
-					shot.hit.append(foe)
-					launch(foe)
-					if phase == Phase.VICTORY:
-						return
-		else:
-			var point := Geometry2D.get_closest_point_to_segment(player, previous, shot.pos)
-			if point.distance_to(player) < 9.0:
-				hurt(ARROW_DAMAGE)
-				shot.life = 0.0
-		if shot.life <= 0.0:
-			shots.remove_at(index)
-		if phase == Phase.DEFEAT:
-			return
-
-
-func hit(foe: Foe, amount: int) -> void:
-	foe.hp -= amount
-	foe.flash = 0.14
-	if foe.hp > 0:
-		return
-	foes.erase(foe)
-	kills += 1
-	effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8.0, 0.28)
-	if foe == boss:
-		phase = Phase.VICTORY
-		return
-	var worth := 1
-	if foe.kind == Kind.ARCHER:
-		worth = 2
-	elif foe.kind == Kind.ELITE:
-		worth = 4
-	gems.append(Gem.new(foe.pos, worth))
-
-
-func hurt(amount: int) -> void:
-	if immunity > 0.0 or dash_left > 0.0 or ultimate_left > 0.0:
-		return
-	immunity = 0.73
-	if shield_charge >= SHIELD_DISTANCE:
-		shield_charge = 0.0
-		effect(&"shield", player, Vector2.ZERO, 25.0, 0.55)
-	else:
-		hp = maxi(0, hp - amount)
-		effect(&"hurt", player, Vector2.ZERO, 25.0, 0.29)
-	play_sound(&"hurt", -11.0)
-	if hp == 0:
-		phase = Phase.DEFEAT
-
-
-func xp_target() -> int:
-	return 5 + (level - 1) * 10
-
-
-func tick_gems(delta: float) -> void:
-	for index in range(gems.size() - 1, -1, -1):
-		var gem := gems[index]
-		var distance := player.distance_to(gem.pos)
-		if distance < pickup_range:
-			gem.attracted = true
-		if distance <= 9.0:
-			xp += gem.value
-			gems.remove_at(index)
-		elif gem.attracted:
-			gem.pos = gem.pos.move_toward(player, delta * (185.0 + distance * 1.9))
-	if xp >= xp_target():
-		open_cards()
-
-
-func open_cards() -> void:
-	xp -= xp_target()
-	phase = Phase.LEVEL
-	if level == 1:
-		choices.assign([0, 1, 2])
-	else:
-		var pool := range(UPGRADES.size())
-		pool.shuffle()
-		choices.assign(pool.slice(0, 3))
-	play_sound(&"level", -9.0)
-
-
-func choose(index: int) -> void:
-	if phase != Phase.LEVEL or index < 0 or index >= choices.size():
-		return
-	match choices[index]:
-		0: speed *= 1.14
-		1: reach *= 1.17
-		2: attack_rate *= 0.86
-		3: damage += 1
-		4: pickup_range *= 1.35
-		5:
-			max_hp += VITALITY_BONUS
-			hp += VITALITY_BONUS
-	hp = mini(max_hp, hp + LEVEL_HEAL)
-	immunity = maxf(immunity, 0.85)
-	level += 1
-	phase = Phase.PLAY
-	if xp >= xp_target():
-		open_cards()
-
-
-func tick_effects(delta: float) -> void:
-	for index in range(effects.size() - 1, -1, -1):
-		effects[index].life -= delta
-		if effects[index].life <= 0.0:
-			effects.remove_at(index)
-
-
-func effect(type: StringName, at: Vector2, vector: Vector2, radius: float, duration: float) -> void:
-	effects.append(Effect.new(type, at, vector, radius, duration))
-
-
-func play_sound(sound: StringName, volume: float) -> void:
-	var audio: AudioStreamPlayer = sound_players.get(sound)
-	if audio != null:
-		audio.volume_db = volume
-		audio.play()
-
-
-func card_rect(index: int) -> Rect2:
-	return Rect2(77 + index * 164, 156, 158, 89)
-
-
-func restart_rect() -> Rect2:
-	return Rect2(254, 249, 132, 33)
+func enemy_arrow(at: Vector2, dir: Vector2) -> void:
+	var arrow := Shot.new(at, dir * 142, LEADER_DAMAGE[stage - 1])
+	arrow.hostile = true
+	arrow.life = 3.0
+	shots.append(arrow)

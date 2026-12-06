@@ -1,0 +1,119 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://dev_panel.gd" id="1"]
+
+[sub_resource type="SystemFont" id="Font"]
+font_names = PackedStringArray("PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC")
+
+[sub_resource type="Theme" id="Theme"]
+default_font = SubResource("Font")
+default_font_size = 13
+
+[node name="DevPanel" type="Control"]
+process_mode = 3
+mouse_filter = 2
+theme = SubResource("Theme")
+script = ExtResource("1")
+
+[node name="Open" type="Button" parent="."]
+unique_name_in_owner = true
+offset_left = 533.0
+offset_top = 352.0
+offset_right = 632.0
+offset_bottom = 377.0
+focus_mode = 0
+text = "开发模式  F2"
+flat = true
+
+[node name="Panel" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+offset_right = 640.0
+offset_bottom = 384.0
+color = Color(0.05, 0.08, 0.11, 0.98)
+
+[node name="Heading" type="Label" parent="Panel"]
+offset_left = 18.0
+offset_top = 12.0
+theme_override_font_sizes/font_size = 22
+text = "开发模式"
+
+[node name="Status" type="Label" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 20.0
+offset_top = 48.0
+theme_override_colors/font_color = Color(0.58, 0.88, 0.83, 1)
+
+[node name="Resume" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 496.0
+offset_top = 12.0
+offset_right = 622.0
+offset_bottom = 40.0
+text = "返回游戏  Esc"
+
+[node name="Search" type="LineEdit" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 18.0
+offset_top = 84.0
+offset_right = 196.0
+offset_bottom = 113.0
+placeholder_text = "搜索名称或道具 ID"
+clear_button_enabled = true
+
+[node name="Category" type="OptionButton" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 202.0
+offset_top = 84.0
+offset_right = 294.0
+offset_bottom = 113.0
+
+[node name="Catalog" type="ItemList" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 18.0
+offset_top = 120.0
+offset_right = 294.0
+offset_bottom = 365.0
+
+[node name="Title" type="Label" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 318.0
+offset_top = 119.0
+theme_override_font_sizes/font_size = 22
+
+[node name="Type" type="Label" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 319.0
+offset_top = 156.0
+theme_override_colors/font_color = Color(0.98, 0.78, 0.49, 1)
+
+[node name="Description" type="Label" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 319.0
+offset_top = 187.0
+offset_right = 620.0
+autowrap_mode = 3
+
+[node name="Add" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 318.0
+offset_top = 258.0
+offset_right = 475.0
+offset_bottom = 292.0
+text = "添加道具"
+
+[node name="Level" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 483.0
+offset_top = 258.0
+offset_right = 622.0
+offset_bottom = 292.0
+text = "只升一级"
+
+[node name="Restart" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 318.0
+offset_top = 336.0
+offset_right = 439.0
+offset_bottom = 365.0
+text = "清空并重开"
