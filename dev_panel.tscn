@@ -110,6 +110,30 @@ offset_right = 622.0
 offset_bottom = 292.0
 text = "只升一级"
 
+[node name="Boss1" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 318.0
+offset_top = 300.0
+offset_right = 410.0
+offset_bottom = 328.0
+text = "首领 1"
+
+[node name="Boss2" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 416.0
+offset_top = 300.0
+offset_right = 508.0
+offset_bottom = 328.0
+text = "首领 2"
+
+[node name="Boss3" type="Button" parent="Panel"]
+unique_name_in_owner = true
+offset_left = 514.0
+offset_top = 300.0
+offset_right = 606.0
+offset_bottom = 328.0
+text = "首领 3"
+
 [node name="Restart" type="Button" parent="Panel"]
 unique_name_in_owner = true
 offset_left = 318.0

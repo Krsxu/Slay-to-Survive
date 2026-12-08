@@ -22,11 +22,18 @@ func _ready() -> void:
 	add_button.pressed.connect(take_selected)
 	level_button.pressed.connect(level_up)
 	%Restart.pressed.connect(restart_run)
+	%Boss1.pressed.connect(func(): game.dev_jump_to_boss(1); refresh_details())
+	%Boss2.pressed.connect(func(): game.dev_jump_to_boss(2); refresh_details())
+	%Boss3.pressed.connect(func(): game.dev_jump_to_boss(3); refresh_details())
 	if get_tree().has_meta("open_dev_panel"):
 		get_tree().remove_meta("open_dev_panel")
 		open_panel()
 	elif "--dev" in OS.get_cmdline_user_args():
 		open_panel()
+
+
+func _process(_delta: float) -> void:
+	%Open.visible = not panel.visible and game.phase != Game.Phase.TITLE and not game.menu_open
 
 
 func _input(event: InputEvent) -> void:
@@ -91,7 +98,7 @@ func refresh_details() -> void:
 	for weapon_id: int in game.weapon_cooldowns:
 		if weapon_id != 0: weapons.append(Items.CARDS[weapon_id][0])
 	%Status.text = "第 %d 层　等级 %d　·　武器 %d/%d　%s" % [game.stage, game.level, weapons.size(), Items.WEAPON_LIMIT, " · ".join(weapons)]
-	level_button.disabled = game.phase not in [Game.Phase.PLAY, Game.Phase.LEVEL] or game.boss != null
+	level_button.disabled = game.phase != Game.Phase.PLAY or game.boss != null
 	level_button.text = "首领战中" if game.boss != null else "只升一级"
 	add_button.disabled = ended or not game.can_grant(id) or (reward and Items.tier(id) != 2)
 	add_button.text = "领取奖励" if reward else ("选取并升级" if game.phase == Game.Phase.LEVEL else "添加道具")
@@ -121,6 +128,6 @@ func take_selected() -> void:
 
 
 func level_up() -> void:
-	if not panel.visible or level_button.disabled: return
+	if not panel.visible: return
 	game.complete_level()
 	refresh_details()
