@@ -12,6 +12,10 @@ window/size/window_width_override=1280
 window/size/window_height_override=768
 window/stretch/mode="canvas_items"
 
+[internationalization]
+locale/fallback="zh"
+locale/translations=PackedStringArray("res://english.po")
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

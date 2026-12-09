@@ -268,7 +268,14 @@ var sound_bank := {
 var sound_players := {}
 
 
+const LANGUAGE_FILE := "user://language.cfg"
+
 func _enter_tree() -> void:
+	var settings := ConfigFile.new()
+	var language := "zh"
+	if settings.load(LANGUAGE_FILE) == OK and settings.get_value("ui", "language", "zh") == "en":
+		language = "en"
+	TranslationServer.set_locale(language)
 	# The dev panel reads the phase in its own _ready(), before the parent's.
 	phase = Phase.TITLE if DisplayServer.get_name() != "headless" else Phase.PLAY
 
@@ -282,6 +289,14 @@ func _ready() -> void:
 			sound_players[sound] = audio
 	for at: Vector2 in START_FOES:
 		add_foe(Foe.new(at, Kind.MELEE, LEADER_HP[0], 37.0, 6.0))
+
+
+func switch_language() -> void:
+	var language := "zh" if TranslationServer.get_locale() == "en" else "en"
+	TranslationServer.set_locale(language)
+	var settings := ConfigFile.new()
+	settings.set_value("ui", "language", language)
+	if settings.save(LANGUAGE_FILE) != OK: push_warning("Could not save language preference")
 
 
 func start_run() -> void:
@@ -554,7 +569,7 @@ func make_boss() -> Foe:
 func boss_title() -> String:
 	if boss == null:
 		return ""
-	return ["", "石喉兽", "噬群母", "守门者"][boss.boss_kind]
+	return tr(["", "石喉兽", "噬群母", "守门者"][boss.boss_kind])
 
 
 func dev_jump_to_boss(floor_number: int) -> void:

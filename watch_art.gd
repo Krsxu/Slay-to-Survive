@@ -54,7 +54,7 @@ func _process(_delta: float) -> void:
 	# Canvas commands remain valid between physics ticks and while menus are paused.
 	# The title alone animates from wall-clock time rather than game time.
 	if game.phase != Game.Phase.TITLE:
-		var state := [game.elapsed, game.phase, game.menu_open, game.inv_page, game.player,
+		var state := [TranslationServer.get_locale(), game.elapsed, game.phase, game.menu_open, game.inv_page, game.player,
 			game.hp, game.max_hp, game.xp, game.level, game.stage, game.floor_levels,
 			game.kills, game.owned.size(), game.rage, game.hit_count, game.boss,
 			game.choices.duplicate(), Input.is_key_pressed(KEY_SHIFT), get_viewport().get_mouse_position(), get_viewport_rect().size]
@@ -141,36 +141,36 @@ func draw_title() -> void:
 	text(Vector2(320, 158), "Slay to Survive", 52, PAPER, true)
 	draw_line(Vector2(212, 184), Vector2(428, 184), Color(GOLD, 0.5), 1)
 	var glow := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 320.0)
-	text(Vector2(320, 246), "按任意键开始", 18, Color(GOLD, glow), true)
-	text(Vector2(320, 352), "WASD 移动　空格突进　TAB 状态", 11, Color(GRAY, 0.6), true)
+	text(Vector2(320, 246), tr("按任意键开始"), 18, Color(GOLD, glow), true)
+	text(Vector2(320, 352), tr("WASD 移动　空格突进　TAB 状态"), 11, Color(GRAY, 0.6), true)
 
 
 func draw_inventory() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.035, 0.06, 0.97))
 	draw_style_box(panel, Rect2(10, 10, 620, 364))
-	text(Vector2(320, 34), "状态与道具", 16, PAPER, true)
+	text(Vector2(320, 34), tr("状态与道具"), 16, PAPER, true)
 
-	text(Vector2(24, 58), "生命 %d / %d" % [game.hp, game.max_hp], 12, PAPER)
-	text(Vector2(150, 58), "攻击力 %.2f" % game.base_damage(), 12, PAPER)
-	text(Vector2(246, 58), "射速 %.2f" % game.fire_rate(), 12, PAPER)
-	text(Vector2(344, 58), "移速 %d" % roundi(game.move_speed()), 12, PAPER)
-	text(Vector2(438, 58), "等级 %d" % game.level, 12, PAPER)
-	text(Vector2(520, 58), "击杀 %d" % game.kills, 12, PAPER)
+	text(Vector2(24, 58), tr("生命 %d / %d") % [game.hp, game.max_hp], 12, PAPER)
+	text(Vector2(150, 58), tr("攻击力 %.2f") % game.base_damage(), 12, PAPER)
+	text(Vector2(246, 58), tr("射速 %.2f") % game.fire_rate(), 12, PAPER)
+	text(Vector2(344, 58), tr("移速 %d") % roundi(game.move_speed()), 12, PAPER)
+	text(Vector2(438, 58), tr("等级 %d") % game.level, 12, PAPER)
+	text(Vector2(520, 58), tr("击杀 %d") % game.kills, 12, PAPER)
 
-	text(Vector2(24, 78), "第 %d / 3 层　·　本层升级 %d / %d" % [game.stage, game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
+	text(Vector2(24, 78), tr("第 %d / 3 层　·　本层升级 %d / %d") % [game.stage, game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
 
-	var names := PackedStringArray(["手枪"])
+	var names := PackedStringArray([tr("手枪")])
 	for id: int in game.weapon_cooldowns:
 		if id != 0:
-			names.append(str(Game.Items.CARDS[id][0]))
-	text(Vector2(24, 98), "武器 %d/%d：%s" % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)], 11, GOLD)
+			names.append(tr(Game.Items.CARDS[id][0]))
+	text(Vector2(24, 98), tr("武器 %d/%d：%s") % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)], 11, GOLD)
 
-	text(Vector2(24, 116), "攻击力 %.2f × (1 + 通用增伤 %.0f%%) = %.2f；专项增伤同区相加" % [game.base_damage(), game.damage_bonus() * 100, game.damage()], 10, TEAL)
+	text(Vector2(24, 116), tr("攻击力 %.2f × (1 + 通用增伤 %.0f%%) = %.2f；专项增伤同区相加") % [game.base_damage(), game.damage_bonus() * 100, game.damage()], 10, TEAL)
 	var weapon_row := 0
 	for id: int in game.weapon_cooldowns:
 		text(Vector2(24, 133 + weapon_row * 15), fit(weapon_damage_text(id), 10, 590), 10, PAPER)
 		weapon_row += 1
-	text(Vector2(24, 177), "主攻击暴击 ×2；同轮同敌首中触发特效，回程与碎片无命中特效", 9, GRAY)
+	text(Vector2(24, 177), tr("主攻击暴击 ×2；同轮同敌首中触发特效，回程与碎片无命中特效"), 9, GRAY)
 
 	var ids: Array = game.owned.keys()
 	ids.sort_custom(func(a, b):
@@ -186,7 +186,7 @@ func draw_inventory() -> void:
 	var pages := maxi(1, ceili(float(ids.size()) / per_page))
 	game.inv_page = clampi(game.inv_page, 0, pages - 1)
 	var start := game.inv_page * per_page
-	text(Vector2(24, 190), "道具 %d 件　普通 %d · 稀有 %d · 传说 %d" % [ids.size(), counts[0], counts[1], counts[2]], 11, TEAL)
+	text(Vector2(24, 190), tr("道具 %d 件　普通 %d · 稀有 %d · 传说 %d") % [ids.size(), counts[0], counts[1], counts[2]], 11, TEAL)
 	if pages > 1:
 		var page_text := "%d / %d" % [game.inv_page + 1, pages]
 		var page_width := cjk.get_string_size(page_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
@@ -202,39 +202,39 @@ func draw_inventory() -> void:
 		var rank := Game.Items.tier(id)
 		var tint: Color = [PAPER, Color("#8fcaff"), GOLD][rank] if rank >= 0 else PAPER
 		draw_rect(Rect2(x, y - 8, 4, 4), tint)
-		var title := str(Game.Items.CARDS[id][0])
+		var title := tr(Game.Items.CARDS[id][0])
 		text(Vector2(x + 8, y), title, 11, tint)
 		var data: Array = Game.Items.CARDS[id]
 		var parts := PackedStringArray()
 		for line in data.slice(1):
-			parts.append(str(line))
-		var effect := "，".join(parts)
+			parts.append(tr(line))
+		var effect := tr("，").join(parts)
 		var title_width := cjk.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		text(Vector2(x + 14 + title_width, y), fit(effect, 9, 288 - title_width), 9, GRAY)
 
-	text(Vector2(24, 362), "Q / E 翻页　·　TAB 或 ESC 关闭", 10, GRAY)
+	text(Vector2(24, 362), tr("Q / E 翻页　·　TAB 或 ESC 关闭"), 10, GRAY)
 
 
 func weapon_damage_text(id: int) -> String:
-	var title := "手枪" if id == 0 else str(Game.Items.CARDS[id][0])
+	var title := tr("手枪") if id == 0 else tr(Game.Items.CARDS[id][0])
 	var power: float = game.damage(id) * game.weapon_multiplier(id)
 	var count: int = game.multishot()
 	var interval: float = game.weapon_interval(id)
 	var detail := ""
 	if Game.ORBIT_POWER.has(id):
-		detail = "每次接触 %.2f；每颗对同敌间隔 ≥0.50 秒" % power
+		detail = tr("每次接触 %.2f；每颗对同敌间隔 ≥0.50 秒") % power
 	elif id in [68,118]:
 		if id == 118 and game.weapon_is_charged(id):
-			detail = "每段 %.2f × %d 束；蓄力 %.2f 秒 + 9 段喷射" % [power,count,interval]
+			detail = tr("每段 %.2f × %d 束；蓄力 %.2f 秒 + 9 段喷射") % [power,count,interval]
 		else:
-			detail = "每次 %.2f × %d 束；间隔 %.2f 秒" % [power,count,interval]
+			detail = tr("每次 %.2f × %d 束；间隔 %.2f 秒") % [power,count,interval]
 	elif id == 395:
-		detail = "每跳 %.2f～%.2f × %d 环；蓄力 %.2f 秒" % [power*0.75,power*1.5,count,interval]
+		detail = tr("每跳 %.2f～%.2f × %d 环；蓄力 %.2f 秒") % [power*0.75,power*1.5,count,interval]
 	elif id in [114,579]:
-		detail = "挥砍 %.2f × %d 段；间隔 %.2f 秒%s" % [power,count,interval,"，另发剑气" if id == 579 else ""]
+		detail = tr("挥砍 %.2f × %d 段；间隔 %.2f 秒%s") % [power,count,interval,tr("，另发剑气") if id == 579 else ""]
 	else:
-		detail = "每发 %.2f × %d 发；间隔 %.2f 秒" % [power,count,interval]
-	return title + "：" + detail
+		detail = tr("每发 %.2f × %d 发；间隔 %.2f 秒") % [power,count,interval]
+	return title + tr("：") + detail
 
 
 func fit(value: String, size: int, width: float) -> String:
@@ -443,44 +443,44 @@ func draw_effect(fx: Game.Effect) -> void:
 func equipment_text() -> String:
 	var names := PackedStringArray()
 	for id: int in game.weapon_cooldowns:
-		names.append("手枪" if id == 0 else str(Game.Items.CARDS[id][0]))
-	return "武器 %d/%d　%s" % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)]
+		names.append(tr("手枪") if id == 0 else tr(Game.Items.CARDS[id][0]))
+	return tr("武器 %d/%d　%s") % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)]
 
 
 func draw_hud() -> void:
 	bar(Rect2(8, 8, 82, 10), float(game.hp) / game.max_hp, 71)
 	text(Vector2(96, 17), "%d / %d" % [game.hp, game.max_hp], 12, PAPER)
 	bar(Rect2(8, 22, 82, 6), float(game.xp) / game.xp_target(), 73)
-	var level_label := "等级 %d" % game.level
+	var level_label := tr("等级 %d") % game.level
 	if game.boss == null and game.xp >= game.xp_target() and game.elapsed < game.next_level_pick:
-		level_label += "　%.1f 秒后选卡" % (ceilf((game.next_level_pick - game.elapsed) * 10.0) / 10.0)
+		level_label += tr("　%.1f 秒后选卡") % (ceilf((game.next_level_pick - game.elapsed) * 10.0) / 10.0)
 	text(Vector2(96, 30), level_label, 10, GRAY)
 
-	text(Vector2(8, 45), "%s　·　道具 %d" % [equipment_text(), game.owned.size()], 11, TEAL)
-	text(Vector2(540, 18), "第 %d / 3 层" % game.stage, 14, GOLD)
+	text(Vector2(8, 45), tr("%s　·　道具 %d") % [equipment_text(), game.owned.size()], 11, TEAL)
+	text(Vector2(540, 18), tr("第 %d / 3 层") % game.stage, 14, GOLD)
 	if game.boss != null:
 		var title: String = game.boss_title()
 		var title_width := cjk.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		text(Vector2(540 - title_width - 6, 36), title, 11, RED)
 		bar(Rect2(540, 28, 88, 8), game.boss.hp / game.boss.max_hp, 71)
 	else:
-		text(Vector2(540, 35), "升级 %d / %d" % [game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
+		text(Vector2(540, 35), tr("升级 %d / %d") % [game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
 
 	if game.dash_cooldown > 0.0:
 		var track := Rect2(Game.HERO_SCREEN + Vector2(-9, 5), Vector2(18, 3))
 		draw_rect(track, Color("#182029"))
 		bar(track, 1.0 - game.dash_cooldown / Game.DASH_COOLDOWN, 79)
-	text(Vector2(8, 378), "TAB 状态与道具", 9, Color(GRAY, 0.75))
+	text(Vector2(8, 378), tr("TAB 状态与道具"), 9, Color(GRAY, 0.75))
 
 
 # Card text in the inventory describes an owned item. Only offers show a before/after.
 func offer_lines(id: int) -> Array:
-	var lines: Array = Game.Items.CARDS[id].slice(1)
+	var lines: Array = Game.Items.CARDS[id].slice(1).map(func(line): return tr(line))
 	if id in [104, 224]:
 		var other := 224 if id == 104 else 104
 		if game.owned.has(other):
-			lines[0] = "半伤碎片 %d → 4 枚" % (3 if other == 224 else 2)
-			lines[1] = "激光和近战对周围敌人造成 150% 伤害"
+			lines[0] = tr("半伤碎片 %d → 4 枚") % (3 if other == 224 else 2)
+			lines[1] = tr("激光和近战对周围敌人造成 150% 伤害")
 		return lines
 	if id not in [1, 28, 51, 245, 358, 2, 153, 330]: return lines
 	# Project only deterministic stat cards. Keep gameplay and its RNG untouched.
@@ -494,17 +494,17 @@ func offer_lines(id: int) -> Array:
 	preview.treatment = game.treatment
 	match id:
 		1:
-			lines.append("手枪每秒 %.2f → %.2f 次攻击" % [game.fire_rate(), preview.fire_rate()])
+			lines.append(tr("手枪每秒 %.2f → %.2f 次攻击") % [game.fire_rate(), preview.fire_rate()])
 		28:
-			lines.append("每秒移动 %d → %d 像素" % [roundi(game.move_speed()), roundi(preview.move_speed())])
+			lines.append(tr("每秒移动 %d → %d 像素") % [roundi(game.move_speed()), roundi(preview.move_speed())])
 		51:
-			lines.append("当前攻击力 %.2f → %.2f" % [game.base_damage(), preview.base_damage()])
+			lines.append(tr("当前攻击力 %.2f → %.2f") % [game.base_damage(), preview.base_damage()])
 		245, 358, 2, 153:
-			lines[0] = "手枪每次 %d → %d 发" % [game.multishot(), preview.multishot()]
+			lines[0] = tr("手枪每次 %d → %d 发") % [game.multishot(), preview.multishot()]
 		330:
-			lines[1] = "通用增伤 %+.0f%% → %+.0f%%" % [100 * game.damage_bonus(), 100 * preview.damage_bonus()]
+			lines[1] = tr("通用增伤 %+.0f%% → %+.0f%%") % [100 * game.damage_bonus(), 100 * preview.damage_bonus()]
 			if game.owned.has(118):
-				lines.append("血线蓄力 %.2f → %.2f 秒" % [game.charge_time(118), preview.charge_time(118)])
+				lines.append(tr("血线蓄力 %.2f → %.2f 秒") % [game.charge_time(118), preview.charge_time(118)])
 	preview.free()
 	return lines
 
@@ -513,9 +513,9 @@ func draw_overlay() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.025, 0.038, 0.065, 0.84))
 	if game.phase in [Game.Phase.LEVEL, Game.Phase.REWARD]:
 		var reward := game.phase == Game.Phase.REWARD
-		text(Vector2(320, 92), "首领奖励" if reward else "升级 · 选择道具", 24, GOLD if reward else PAPER, true)
-		var detail := "第 %d 层已清除" % game.stage if reward else "第 %d 层　·　回复 %d HP" % [game.stage, Game.LEVEL_HEAL]
-		if reward and game.choices.is_empty(): detail = "可领取的传说道具已领完，跳过以继续"
+		text(Vector2(320, 92), tr("首领奖励") if reward else tr("升级 · 选择道具"), 24, GOLD if reward else PAPER, true)
+		var detail := tr("第 %d 层已清除") % game.stage if reward else tr("第 %d 层　·　回复 %d HP") % [game.stage, Game.LEVEL_HEAL]
+		if reward and game.choices.is_empty(): detail = tr("可领取的传说道具已领完，跳过以继续")
 		text(Vector2(320, 117), detail, 12, GRAY, true)
 		text(Vector2(320, 136), equipment_text(), 11, TEAL, true)
 		for index in game.choices.size():
@@ -526,38 +526,38 @@ func draw_overlay() -> void:
 			var tint: Color = [PAPER, Color("#8fcaff"), GOLD][rank]
 			draw_style_box(selected if rect.has_point(get_viewport().get_mouse_position()) else card, rect)
 			draw_line(rect.position + Vector2(9, 6), rect.position + Vector2(189, 6), tint, 2)
-			text(rect.position + Vector2(12, 24), "[%d]  %s" % [index + 1, Game.Items.TIERS[rank]], 11, tint)
+			text(rect.position + Vector2(12, 24), "[%d]  %s" % [index + 1, tr(Game.Items.TIERS[rank])], 11, tint)
 			var label := Game.Items.type_label(id).rsplit(" · ", true, 1)[-1] as String
-			if label == "取舍": label = ""
+			label = "" if label == "取舍" else tr(label)
 			var label_width := cjk.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			text(Vector2(rect.end.x - 12 - label_width, rect.position.y + 24), label, 12, TEAL)
-			text(rect.position + Vector2(12, 47), data[0], 18, PAPER)
+			text(rect.position + Vector2(12, 47), tr(data[0]), 18, PAPER)
 			var lines := offer_lines(id)
 			for line in lines.size():
 				var line_width := cjk.get_string_size(str(lines[line]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 				var font_size := clampi(floori(12.0 * 174.0 / maxf(174.0, line_width)), 8, 12)
 				text(rect.position + Vector2(12, 66 + line * 15), fit(str(lines[line]), font_size, 174), font_size, PAPER)
 		var hint := Rect2(425, 261, 196, 24)
-		text(Vector2(523, 277), "命中规则  [按住 Shift]", 10, TEAL, true)
+		text(Vector2(523, 277), tr("命中规则  [按住 Shift]"), 10, TEAL, true)
 		if hint.has_point(get_viewport().get_mouse_position()) or Input.is_key_pressed(KEY_SHIFT):
-			text(Vector2(320, 311), "一次攻击打中同一敌人多次，只在第一下判定命中特效和暴击。", 11, PAPER, true)
-			text(Vector2(320, 330), "碎片避开原目标。回程对每个敌人最多打一次。两者都不暴击，也不触发命中特效。", 11, PAPER, true)
-			text(Vector2(320, 349), "同一次攻击的同种爆炸、雷链或溅射只伤同一敌人一次。火焰重叠时取最高伤害。", 11, PAPER, true)
+			text(Vector2(320, 311), tr("一次攻击打中同一敌人多次，只在第一下判定命中特效和暴击。"), 11, PAPER, true)
+			text(Vector2(320, 330), tr("碎片避开原目标。回程对每个敌人最多打一次。两者都不暴击，也不触发命中特效。"), 11, PAPER, true)
+			text(Vector2(320, 349), tr("同一次攻击的同种爆炸、雷链或溅射只伤同一敌人一次。火焰重叠时取最高伤害。"), 11, PAPER, true)
 		if reward:
 			draw_style_box(card, game.skip_rect())
-			text(Vector2(320, 286), "跳过奖励  [X]", 12, PAPER, true)
+			text(Vector2(320, 286), tr("跳过奖励  [X]"), 12, PAPER, true)
 		return
 	var won: bool = game.phase == Game.Phase.VICTORY
 	draw_style_box(panel, Rect2(117, 83, 406, 223))
-	text(Vector2(320, 132), "通关" if won else "阵亡", 29, GOLD if won else PAPER, true)
+	text(Vector2(320, 132), tr("通关") if won else tr("阵亡"), 29, GOLD if won else PAPER, true)
 	var seconds := floori(game.elapsed)
 	var minute := floori(seconds / 60.0)
-	var summary := "存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d" % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
+	var summary := tr("存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d") % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
 	text(Vector2(320, 201), summary, 13, GRAY, true)
 	var button: Rect2 = game.restart_rect()
 	var hover := button.has_point(get_viewport().get_mouse_position())
 	draw_style_box(selected if hover else card, button)
-	text(Vector2(320, 270), "再来一局  [R]", 12, PAPER, true)
+	text(Vector2(320, 270), tr("再来一局  [R]"), 12, PAPER, true)
 
 
 func bar(rect: Rect2, value: float, tile: int) -> void:
