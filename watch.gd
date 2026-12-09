@@ -10,8 +10,13 @@ const HERO_SCREEN := Vector2(320, 204)
 const SCREEN := Vector2(640, 384)
 const START_HEALTH := 100
 const LEVEL_HEAL := 17
-const FLOOR_LEVELS := 6
+const LEVEL_PICK_INTERVALS := [8.0, 12.0, 18.0]
+const UPGRADES_PER_FLOOR: Array[int] = [3, 3, 3]
+const LEVEL_XP := [[35, 100, 180], [280, 420, 600], [480, 720, 1000]]
 const BOSS_WINDUP_TIME := 0.9
+const SWEEP_LENGTH := 760.0
+const SWEEP_WIDTH := 80.0
+const GUARD_BLOCK_RADIUS := 18.0
 const PISTOL_LOCK_RANGE := 200.0
 const REFRACT_RANGE := 120.0
 const SHOT_SPEED := 285.0
@@ -20,10 +25,10 @@ const DENSITY := 3.0
 const FOE_CAP := 135
 const START_FOES := [Vector2(106, -43), Vector2(-105, 94), Vector2(135, 64)]
 const ESCORT_ANGLES := [-0.11, 0.11, -0.22, 0.22]
-# Indexed by stage - 1. Minions take two baseline pistol hits on every floor.
-const LEADER_HP := [10, 60, 120]
-const ELITE_HP := [40, 240, 480]
-const MINION_HP := [4.0, 24.0, 48.0]
+# Indexed by stage - 1; calibrated for three upgrades per floor.
+const LEADER_HP := [10, 30, 60]
+const ELITE_HP := [40, 120, 240]
+const MINION_HP := [4.0, 12.0, 24.0]
 const LEADER_DAMAGE := [17, 19, 21]
 const CONTACT_DAMAGE := {
 	Kind.MELEE: LEADER_DAMAGE, Kind.ARCHER: LEADER_DAMAGE,
@@ -47,6 +52,7 @@ class Foe:
 	var skill := 0.0
 	var frozen := 0.0
 	var poison := 0.0
+	var fire_next := 0.0
 	var slow := 0.0
 	var fear := 0.0
 	var confusion := 0.0
@@ -65,7 +71,7 @@ class Foe:
 	var summon := 0.0
 	var sweep := 0.0
 	var volley := 0.0
-	var cast_angle := 0.0
+	var sweep_next := false
 
 	func _init(at: Vector2, type: Kind, health: float, pace: float, radius: float) -> void:
 		pos = at
@@ -78,6 +84,18 @@ class Foe:
 		xp_reward = BASE_XP[type]
 		skill = 1.1 if type == Kind.ARCHER else 3.0
 
+class Attack:
+	# One release owns these records until its last projectile or hazard expires.
+	var criticals := {}
+	var procs := {}
+	var effects := {}
+
+	func claim(effect_id: int, foe: Foe) -> bool:
+		if not effects.has(effect_id): effects[effect_id] = {}
+		if effects[effect_id].has(foe): return false
+		effects[effect_id][foe] = true
+		return true
+
 class Shot:
 	var pos: Vector2
 	var vel: Vector2
@@ -85,12 +103,15 @@ class Shot:
 	var hostile := false
 	var weapon_id := 0
 	var shard := false
+	var has_split := false
 	var explosive := false
 	var bounced := false
 	var returned := false
 	var life := 4.0
 	var hits: Array[Foe] = []
 	var target: Foe
+	var attack: Attack
+	var excluded: Foe # A fragment never hits the enemy that produced it, even on return.
 
 	func _init(at: Vector2, velocity: Vector2, amount: float) -> void:
 		pos = at
@@ -129,6 +150,7 @@ var immunity := 0.0
 var hp := START_HEALTH
 var max_hp := START_HEALTH
 var xp := 0
+var next_level_pick := 0.0
 var kills := 0
 var choices: Array[int] = []
 var owned := {}
@@ -139,15 +161,20 @@ var aura_left := 0.0
 var block_left := 0.0
 var burst_left := 0
 var burst_timer := 0.0
+var burst_directions: Array[Vector2] = []
+var burst_attack: Attack
+var burst_power := 0.0
 var hit_count := 0
 var rage := 0.0
 var mantle := false
 var revived := false
 var treatment := Vector3.ZERO
-const ORBIT_POWER := {73: 2, 57: 2, 207: 3, 172: 4, 233: 5}
-var orbit_ids: Array[int] = []
+const ORBIT_POWER := {73: 6, 57: 2, 207: 4, 172: 8, 233: 5}
 var orbit_order: Array[int] = []
-var first_planet := -1
+var orbit_layout: Array[int] = []
+var orbit_positions: Array[Vector2] = []
+var orbit_position_stamp := Vector4(INF, INF, INF, INF)
+var orbit_position_rate := -1.0
 var planet_radius := 40.0
 var boss: Foe
 var boss_mark := Vector2.ZERO
@@ -172,6 +199,11 @@ var sound_bank := {
 var sound_players := {}
 
 
+func _enter_tree() -> void:
+	# The dev panel reads the phase in its own _ready(), before the parent's.
+	phase = Phase.TITLE if DisplayServer.get_name() != "headless" else Phase.PLAY
+
+
 func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		for sound in sound_bank:
@@ -179,8 +211,6 @@ func _ready() -> void:
 			audio.stream = sound_bank[sound]
 			add_child(audio)
 			sound_players[sound] = audio
-	# Headless runs skip the title screen so the smoke test can drive combat directly.
-	phase = Phase.TITLE if DisplayServer.get_name() != "headless" else Phase.PLAY
 	for at: Vector2 in START_FOES:
 		foes.append(Foe.new(at, Kind.MELEE, LEADER_HP[0], 37.0, 6.0))
 
@@ -315,37 +345,48 @@ func move_speed() -> float:
 func fire_rate() -> float:
 	var tears := 0.7 * has_item(1) + 1.7 * has_item(120) + 0.5 * (has_item(101) + has_item(309) + has_item(12)) + treatment.y
 	var rate := clampf(2.73 + tears, 0.5, 5.0)
-	if owned.has(330): rate *= 5.5
+	if owned.has(330): rate *= 2.0
+	if owned.has(245): rate *= 0.8
 	if owned.has(2): rate *= 0.51
 	if owned.has(153): rate *= 0.42
-	if owned.has(169) and not owned.has(245): rate *= 0.42
+	if owned.has(169): rate *= 0.6
 	return minf(120.0, rate)
 
 
-func damage(weapon_id := 0) -> float:
+func base_damage(weapon_id := 0) -> float:
 	var bonus := has_item(51) + has_item(121) + has_item(182) + rage + treatment.x
 	bonus += 0.2 * has_item(101) + 0.5 * has_item(331) - 0.4 * has_item(120)
 	if owned.has(493): bonus += floorf((max_hp - hp) / 17.0) * 0.4
-	var value := 3.5 * sqrt(maxf(0.05, 1.0 + 1.2 * bonus))
-	if weapon_id == 149: value += 40.0
-	if owned.has(169) and owned.has(245): value += 5.0
-	if owned.has(4) or owned.has(12): value *= 1.5
-	if owned.has(182): value *= 2.3
-	if owned.has(169): value *= 2.0
-	if owned.has(330): value *= 0.2
-	if owned.has(245): value *= 0.8
-	if owned.has(122) and hp <= 33: value *= 1.5
-	if owned.has(373): value *= 1.0 + mini(10, hit_count) * 0.1
-	return value
+	if weapon_id == 149: bonus += 40.0
+	return maxf(0.1, 3.5 + bonus)
+
+
+func damage_bonus(weapon_id := 0) -> float:
+	var bonus := 0.3 * (has_item(4) + has_item(12)) + 0.6 * has_item(182) + 0.7 * has_item(169)
+	if owned.has(330): bonus -= 0.5
+	if owned.has(122) and hp <= 33: bonus += 0.4
+	if owned.has(373): bonus += mini(10, hit_count) * 0.05
+	if (weapon_id in [68,118,395] or ORBIT_POWER.has(weapon_id)) and owned.has(48): bonus += 0.15
+	if (weapon_id in [114,579] or ORBIT_POWER.has(weapon_id)) and owned.has(5): bonus += 0.1
+	if weapon_id == 118: bonus += 0.3 * (has_item(68) + has_item(69))
+	if weapon_id == 395 and owned.has(118): bonus += 0.3
+	return bonus
+
+
+func damage(weapon_id := 0) -> float:
+	return base_damage(weapon_id) * maxf(0.1, 1.0 + damage_bonus(weapon_id))
 
 
 func multishot() -> int:
 	return 1 + has_item(245) + 2 * has_item(2) + 3 * has_item(153) + has_item(358)
 
 
+func floor_upgrade_target() -> int:
+	return UPGRADES_PER_FLOOR[stage - 1]
+
+
 func xp_target() -> int:
-	# Density is folded into the threshold so the time-to-level stays where it was.
-	return roundi((35 + (level - 1) * 2) * squads_per_wave())
+	return LEVEL_XP[stage - 1][mini(floor_levels, floor_upgrade_target() - 1)]
 
 
 func squads_per_wave() -> int:
@@ -378,7 +419,7 @@ func step(delta: float, direction: Vector2) -> void:
 
 
 func check_level() -> void:
-	if floor_levels < FLOOR_LEVELS and xp >= xp_target() and boss == null:
+	if phase == Phase.PLAY and elapsed >= next_level_pick and floor_levels < floor_upgrade_target() and xp >= xp_target() and boss == null:
 		xp -= xp_target()
 		phase = Phase.LEVEL
 		choices = Items.draw(owned, false, stage)
@@ -403,12 +444,14 @@ func claim_card(id: int) -> void:
 
 
 func complete_level() -> void:
+	if phase == Phase.LEVEL:
+		next_level_pick = elapsed + LEVEL_PICK_INTERVALS[stage - 1]
 	choices.clear()
 	level += 1
 	floor_levels += 1
 	hp = mini(max_hp, hp + LEVEL_HEAL)
 	phase = Phase.PLAY
-	if floor_levels == FLOOR_LEVELS:
+	if floor_levels == floor_upgrade_target():
 		boss = make_boss()
 		foes.append(boss)
 		if stage == 3:
@@ -425,7 +468,7 @@ func make_boss() -> Foe:
 	var at := player + Vector2(240, -110)
 	if stage == 2:
 		at = player + Vector2(-240, -110)
-	var foe := Foe.new(at, Kind.BOSS, [1200, 4500, 10800][stage - 1], kinds[stage - 1], bodies[stage - 1])
+	var foe := Foe.new(at, Kind.BOSS, [500, 1500, 3500][stage - 1], kinds[stage - 1], bodies[stage - 1])
 	foe.boss_kind = stage
 	foe.skill = 2.2
 	foe.summon = 3.5
@@ -441,12 +484,12 @@ func boss_title() -> String:
 
 
 func dev_jump_to_boss(floor_number: int) -> void:
+	if phase == Phase.DEFEAT:
+		hp = max_hp
 	stage = clampi(floor_number, 1, 3)
-	floor_levels = FLOOR_LEVELS
+	floor_levels = floor_upgrade_target()
 	foes.clear()
-	shots.clear()
-	hazards.clear()
-	effects.clear()
+	clear_attacks()
 	boss = null
 	boss_opening = false
 	boss_windup = 0.0
@@ -465,19 +508,14 @@ func can_grant(id: int) -> bool:
 func grant(id: int) -> void:
 	if not can_grant(id): return
 	if Items.WEAPONS.has(id):
-		weapon_cooldowns[id] = charge_time(id) if id in [69, 149, 118, 395] else 0.0
+		weapon_cooldowns[id] = weapon_interval(id) if weapon_is_charged(id) else 0.0
 	owned[id] = true
 	if id in [25, 121, 129, 101, 182, 12]:
 		var increase := 66 if id == 129 else 33
 		max_hp += increase
 		hp += increase
 	match id:
-		73, 57, 207, 172:
-			orbit_ids.append(id)
-			orbit_order.append(id)
-		233:
-			first_planet = orbit_ids.size()
-			orbit_ids.append_array([id, id])
+		73, 57, 207, 172, 233:
 			orbit_order.append(id)
 		313: mantle = true
 		240:
@@ -485,6 +523,7 @@ func grant(id: int) -> void:
 			attributes.shuffle()
 			treatment = Vector3(0.5, 0.5, 0.2)
 			treatment[attributes[0]] *= -1
+	rebuild_orbits()
 
 
 func finish_floor() -> void:
@@ -494,17 +533,26 @@ func finish_floor() -> void:
 		phase = Phase.VICTORY
 		return
 	stage += 1
+	xp = 0
+	next_level_pick = elapsed + LEVEL_PICK_INTERVALS[stage - 1]
 	floor_levels = 0
 	spawn_count = 0
 	spawn_left = 0.0
 	boss_windup = 0.0
 	mantle = owned.has(313)
+	clear_attacks()
+	phase = Phase.PLAY
+
+
+func clear_attacks() -> void:
 	burst_left = 0
+	burst_timer = 0.0
+	burst_directions.clear()
+	burst_attack = null
+	burst_power = 0.0
 	shots.clear()
 	hazards.clear()
 	effects.clear()
-	phase = Phase.PLAY
-	check_level()
 
 
 func nearest(at: Vector2, excluded: Array = [], pistol_range_only := false, on_screen := false) -> Foe:
@@ -599,7 +647,7 @@ func hit(foe: Foe, amount: float) -> void:
 		choices = Items.draw(owned, true, stage)
 		play_sound(&"level", -8)
 		return
-	xp += foe.xp_reward * [1, 6, 12][stage - 1]
+	xp += foe.xp_reward
 	if owned.has(596):
 		for other in foes:
 			if other.kind != Kind.BOSS and other.pos.distance_to(foe.pos) < 40: other.frozen = 2.0
@@ -609,12 +657,47 @@ func charge_time(weapon_id: int) -> float:
 	var base := 0.75
 	if weapon_id == 149: base = 1.5
 	if weapon_id == 118: base = 1.0
-	return maxf(0.3, base - (fire_rate() - 2.73) * 0.05)
+	return base * clampf(2.73 / fire_rate(), 0.25, 3.0)
+
+
+func weapon_is_charged(id: int) -> bool:
+	return id in [69, 149, 395, 118]
+
+
+func weapon_interval(id: int) -> float:
+	if weapon_is_charged(id): return charge_time(id)
+	if id in [68, 118]: return 0.2 * 2.73 / fire_rate()
+	if id in [114, 579]: return 0.8 * 2.73 / fire_rate()
+	if ORBIT_POWER.has(id): return 0.5
+	return 1.0 / fire_rate()
+
+
+func weapon_multiplier(id: int) -> float:
+	var value := 1.0
+	match id:
+		68: value = 0.6
+		69: value = 3.5
+		114: value = 3.25
+		579: value = 2.0
+	if ORBIT_POWER.has(id): value = float(ORBIT_POWER[id]) / 3.5
+	return value
 
 
 func tick_weapons(delta: float) -> void:
+	# Advance every clock before attacks can remove another weapon's target.
+	for id: int in weapon_cooldowns:
+		if id == 118 and burst_left > 0:
+			burst_timer = maxf(-delta, burst_timer - delta)
+		else:
+			weapon_cooldowns[id] = maxf(0.0, weapon_cooldowns[id] - delta)
+	extra_laser_left = maxf(0.0, extra_laser_left - delta)
+	aura_left = maxf(0.0, aura_left - delta)
+	var was_bursting := burst_left > 0
+	if was_bursting:
+		tick_blood_burst()
+		if phase != Phase.PLAY: return
 	var target := nearest(player, [], false, true)
-	if first_planet >= 0:
+	if owned.has(233):
 		var limit := 240.0 if owned.has(221) else 200.0
 		var radius := 80.0
 		if target and player.distance_to(target.pos) <= limit + target.body + 7:
@@ -626,73 +709,79 @@ func tick_weapons(delta: float) -> void:
 		aim = facing
 	if aim == Vector2.ZERO: aim = facing
 	if owned.has(331):
-		aura_left -= delta
 		if aura_left <= 0:
 			aura_left = 0.5
 			area(player, aura_radius(), 0.5 + has_item(182))
+			if not foes.has(target):
+				target = nearest(player, [], false, true)
+				if target == null: return
+				aim = player.direction_to(target.pos)
+				if aim == Vector2.ZERO: aim = facing
 	if owned.has(244) and phase == Phase.PLAY:
-		extra_laser_left -= delta
 		if extra_laser_left <= 0:
 			extra_laser_left = 1
 			var laser_aim := player.direction_to(target.pos)
-			beam(player, laser_aim if laser_aim != Vector2.ZERO else facing, damage(), 244)
-	if phase == Phase.PLAY and not orbit_ids.is_empty(): tick_orbits()
+			beam(player, laser_aim if laser_aim != Vector2.ZERO else facing, damage(244), 244)
+	if phase == Phase.PLAY and not orbit_order.is_empty(): tick_orbits()
 	for id: int in weapon_cooldowns:
 		if phase != Phase.PLAY: return
-		if ORBIT_POWER.has(id): continue
+		if ORBIT_POWER.has(id) or (id == 118 and was_bursting): continue
 		if not foes.has(target):
 			target = nearest(player, [], false, true)
 			if target == null: return
 			aim = player.direction_to(target.pos)
 			if aim == Vector2.ZERO: aim = facing
-		tick_weapon(id, delta, target)
+		tick_weapon(id, target)
 
 
-func tick_weapon(weapon_id: int, delta: float, target: Foe) -> void:
-	if weapon_id == 118 and burst_left > 0:
-		burst_timer -= delta
-		if burst_timer <= 0:
-			fire_beams(damage(), weapon_id, volley_targets(target, weapon_id))
-			burst_left -= 1
-			burst_timer += 0.6 / 9
-		return
-	weapon_cooldowns[weapon_id] -= delta
+func tick_weapon(weapon_id: int, target: Foe) -> void:
+	if weapon_id == 118 and burst_left > 0: return
 	if weapon_cooldowns[weapon_id] > 0: return
 	if weapon_id == 0 and player.distance_to(target.pos) > PISTOL_LOCK_RANGE: return
+	weapon_cooldowns[weapon_id] = weapon_interval(weapon_id)
 	var power := damage(weapon_id)
-	if weapon_id == 118 and not owned.has(330):
+	var attack := Attack.new()
+	if weapon_id == 118 and weapon_is_charged(weapon_id):
+		burst_directions = shot_directions(weapon_id, volley_targets(target, weapon_id))
+		burst_attack = attack
+		burst_power = power * weapon_multiplier(118)
 		burst_left = 9
 		burst_timer = 0
-		weapon_cooldowns[weapon_id] = charge_time(weapon_id)
+		tick_blood_burst()
 		return
 	var targets := volley_targets(target, weapon_id)
 	match weapon_id:
 		68, 118, 395:
 			if weapon_id == 395:
-				weapon_cooldowns[weapon_id] = charge_time(weapon_id)
 				for index in multishot():
 					var dir := shot_direction(index, weapon_id, targets)
-					hazards.append({"kind":"ring", "pos":player, "dir":dir, "life":0.9, "hits":{}, "power":power, "returned":false, "bounced":false})
+					hazards.append({"kind":"ring", "pos":player, "dir":dir, "life":0.9, "hits":{}, "power":power, "returned":false, "bounced":false, "attack":attack})
 			else:
-				weapon_cooldowns[weapon_id] = 0.2 * 2.73 / fire_rate()
-				fire_beams(power * (1.0 if weapon_id == 118 else 0.6), weapon_id, targets)
+				fire_beams(power * weapon_multiplier(weapon_id), weapon_id, shot_directions(weapon_id, targets), attack)
 		114, 579:
-			weapon_cooldowns[weapon_id] = 0.8 * 2.73 / fire_rate()
-			effect(&"ring", player, aim, 60, 0.28)
+			var reach := 76.0 if weapon_id == 114 else 60.0
+			var swing_power := power * weapon_multiplier(weapon_id)
+			effect(&"ring", player, aim, reach, 0.28)
+			var in_reach: Array[Foe] = []
+			for foe in foes:
+				if foe.pos.distance_to(player) <= reach + foe.body:
+					in_reach.append(foe)
 			for index in multishot():
-				for foe: Foe in foes.duplicate():
-					if foe.pos.distance_to(player) <= 60 + foe.body:
-						strike(foe, power * 2 * (1.1 if owned.has(5) else 1.0), weapon_id)
-						foe.pos += player.direction_to(foe.pos) * (12 if owned.has(221) else 8)
+				for foe in in_reach:
+					strike(foe, swing_power, weapon_id, null, attack)
+					if phase != Phase.PLAY: return
 				if weapon_id == 579:
-					var sword_wave := bullet(player, shot_direction(index, weapon_id, targets), power, weapon_id)
+					var sword_wave := bullet(player, shot_direction(index, weapon_id, targets), power, weapon_id, false, attack)
 					sword_wave.target = targets[index % targets.size()]
+			# Resolve the simultaneous swings before pushing the survivors out of reach.
+			for foe in in_reach:
+				if foe.hp > 0:
+					foe.pos += player.direction_to(foe.pos) * (12 if owned.has(221) else 8)
 			if weapon_id == 114 and owned.has(118):
-				for angle: float in [-0.2, 0.0, 0.2]: bullet(player, aim.rotated(angle), power, weapon_id)
+				for angle: float in [-0.2, 0.0, 0.2]: bullet(player, aim.rotated(angle), power * 0.5, weapon_id, true, attack)
 		_:
-			weapon_cooldowns[weapon_id] = charge_time(weapon_id) if weapon_id in [69, 149] else 1.0 / fire_rate()
 			for index in multishot():
-				var shot := bullet(player, shot_direction(index, weapon_id, targets), power * (2.5 if weapon_id == 69 else 1.0), weapon_id)
+				var shot := bullet(player, shot_direction(index, weapon_id, targets), power * weapon_multiplier(weapon_id), weapon_id, false, attack)
 				shot.target = targets[index % targets.size()]
 				shot.explosive = weapon_id == 149
 			play_sound(&"slash", -25)
@@ -727,28 +816,38 @@ func shot_direction(index: int, weapon_id: int, targets: Array[Foe]) -> Vector2:
 	if weapon_id in [0, 69, 149, 579]:
 		offset += foe.velocity * (distance / SHOT_SPEED)
 	var direction := offset.normalized() if not offset.is_zero_approx() else facing
-	# Aim spare shots inside the target silhouette, including at maximum pistol range.
-	var max_angle := atan2(foe.body * 0.65, maxf(distance, 1.0))
+	# Spare projectiles keep their spread regardless of the target's body size.
 	if targets.size() == 1 and multishot() == 2 and owned.has(358) and index == 1:
-		return direction.rotated(diagonal_side[weapon_id] * minf(PI / 4, max_angle))
+		return direction.rotated(diagonal_side[weapon_id] * PI / 4)
 	if index < targets.size(): return direction
 	var repeat_index := floori(float(index) / targets.size())
 	var side := -1 if repeat_index % 2 == 1 else 1
-	return direction.rotated(side * minf(0.13 * ceilf(repeat_index / 2.0), max_angle))
+	return direction.rotated(side * deg_to_rad(12) * ceilf(repeat_index / 2.0))
 
 
-func fire_beams(amount: float, weapon_id: int, targets: Array[Foe]) -> void:
-	if owned.has(48): amount *= 1.15
-	if weapon_id == 118 and owned.has(68): amount *= 1.5
-	if weapon_id == 118 and owned.has(69): amount *= 1.5
+func shot_directions(weapon_id: int, targets: Array[Foe]) -> Array[Vector2]:
+	var directions: Array[Vector2] = []
 	for index in multishot():
-		if phase != Phase.PLAY or foes.is_empty(): return
-		var slot := index % targets.size()
-		if not foes.has(targets[slot]):
-			var replacement := nearest(player, [], false, true)
-			if replacement == null: return
-			targets[slot] = replacement
-		beam(player, shot_direction(index, weapon_id, targets), amount, weapon_id)
+		directions.append(shot_direction(index, weapon_id, targets))
+	return directions
+
+
+func tick_blood_burst() -> void:
+	if burst_timer > 0: return
+	# Finish the locked volley even if its targets die or the arena is empty.
+	fire_beams(burst_power, 118, burst_directions, burst_attack)
+	burst_left -= 1
+	burst_timer += 0.6 / 9
+	if burst_left == 0:
+		burst_directions.clear()
+		burst_attack = null
+
+
+func fire_beams(amount: float, weapon_id: int, directions: Array[Vector2], attack: Attack = null) -> void:
+	if attack == null: attack = Attack.new()
+	for direction in directions:
+		if phase != Phase.PLAY: return
+		beam(player, direction, amount, weapon_id, attack)
 
 
 func view_rect() -> Rect2:
@@ -778,7 +877,8 @@ func refract_target(at: Vector2, excluded: Array) -> Foe:
 	return next
 
 
-func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int) -> void:
+func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int, attack: Attack = null) -> void:
+	if attack == null: attack = Attack.new()
 	var blood := weapon_id == 118
 	var width := 5.0 if blood else 2.0
 	if blood and owned.has(69): width *= 1.5
@@ -800,7 +900,7 @@ func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int) -> void:
 			last_contact = Geometry2D.get_closest_point_to_segment(foe.pos, at, end)
 			hit_order.append(foe)
 			laser_impact(last_contact, dir, blood)
-			strike(foe, amount, weapon_id)
+			strike(foe, amount, weapon_id, null, attack)
 			if phase != Phase.PLAY: return
 			if leg == 0 and owned.has(221):
 				next = refract_target(last_contact, hit_order)
@@ -813,56 +913,65 @@ func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int) -> void:
 		if next == null: break
 		at = end
 		dir = at.direction_to(next.pos)
-	# The returning pulse follows the same segments and can hit each survivor once again.
+	# All beams and pulses in a release share one half-damage return per target.
 	if owned.has(5):
 		hit_order.reverse()
 		for foe in hit_order:
 			if phase != Phase.PLAY: return
-			if foes.has(foe): strike(foe, amount, weapon_id)
+			if foes.has(foe) and attack.claim(5, foe): hit(foe, amount * 0.5)
 
 
 func laser_impact(at: Vector2, dir: Vector2, blood: bool) -> void:
 	effect(&"blood_hit" if blood else &"laser_hit", at, dir, 4.0 if blood else 2.5, 0.16)
 
 
-func bullet(at: Vector2, dir: Vector2, amount: float, weapon_id: int, shard := false) -> Shot:
+func bullet(at: Vector2, dir: Vector2, amount: float, weapon_id: int, shard := false, attack: Attack = null) -> Shot:
 	var shot := Shot.new(at, dir * SHOT_SPEED, amount)
 	shot.weapon_id = weapon_id
 	shot.shard = shard
+	shot.attack = attack if attack != null else Attack.new()
 	shots.append(shot)
 	return shot
 
 
-func orbit_plan() -> Array:
-	# Every orbital item gets its own copy of the multishot bonus (多发 → 环绕 +1).
-	var plan: Array = []
+func rebuild_orbits() -> void:
+	orbit_layout.clear()
+	orbit_positions.clear()
 	var bonus := multishot() - 1
 	for id: int in orbit_order:
-		var base := 2 if id == 233 else 1
-		for index in base + bonus:
-			if plan.size() >= 20:
-				return plan
-			plan.append(id)
-	return plan
+		var count := 2 if id == 233 else 1
+		for index in count + bonus:
+			if orbit_layout.size() >= 20: return
+			orbit_layout.append(id)
+
+
+func orbit_plan() -> Array[int]:
+	return orbit_layout
 
 
 func orbit_count() -> int:
-	return orbit_plan().size()
+	return orbit_layout.size()
 
 
 func orbit_position(index: int) -> Vector2:
-	var plan := orbit_plan()
-	if plan.is_empty():
-		return player
-	var id: int = plan[mini(index, plan.size() - 1)]
-	var radius := 96.0 if owned.has(221) else 80.0
-	# 射速 drives how fast the ring spins.
-	var speed := clampf(fire_rate() / 2.73, 0.5, 3.0)
-	var spin := 2.8 * speed
-	if id == 233:
-		radius = planet_radius
-		spin = TAU * speed
-	return player + Vector2.from_angle(elapsed * spin + index * TAU / plan.size()) * radius
+	if orbit_layout.is_empty(): return player
+	var stamp := Vector4(elapsed, player.x, player.y, planet_radius)
+	var rate := fire_rate()
+	if orbit_positions.is_empty() or stamp != orbit_position_stamp or rate != orbit_position_rate:
+		orbit_position_stamp = stamp
+		orbit_position_rate = rate
+		orbit_positions.clear()
+		var speed := clampf(rate / 2.73, 0.5, 3.0)
+		for slot in orbit_layout.size():
+			var id := orbit_layout[slot]
+			var radius := 48.0 if id == 73 else 80.0
+			if owned.has(221): radius *= 1.2
+			var spin := (4.2 if id == 172 else 2.8) * speed
+			if id == 233:
+				radius = planet_radius
+				spin = TAU * speed
+			orbit_positions.append(player + Vector2.from_angle(elapsed * spin + slot * TAU / orbit_layout.size()) * radius)
+	return orbit_positions[mini(index, orbit_positions.size() - 1)]
 
 
 func tick_orbits() -> void:
@@ -873,55 +982,75 @@ func tick_orbits() -> void:
 			if foe.pos.distance_to(at) > foe.body + 7 or foe.orbit_hits.get(index, 0.0) > elapsed: continue
 			foe.orbit_hits[index] = elapsed + 0.5
 			var id: int = plan[index]
-			var power := float(ORBIT_POWER[id]) * damage() / 3.5
-			if owned.has(48): power *= 1.15
-			if owned.has(5): power *= 1.1
+			var power := damage(id) * weapon_multiplier(id)
 			strike(foe, power, id)
+			if id == 207 and foe.hp > 0 and foe.kind != Kind.BOSS:
+				foe.slow = maxf(foe.slow, 0.8)
 
 
 func aura_radius() -> float:
 	return 90.0 if owned.has(182) else 60.0
 
 
-func area(at: Vector2, radius: float, amount: float) -> void:
+func area(at: Vector2, radius: float, amount: float, excluded: Foe = null) -> void:
 	for foe: Foe in foes.duplicate():
-		if at.distance_to(foe.pos) <= radius + foe.body: hit(foe, amount)
+		if foe != excluded and at.distance_to(foe.pos) <= radius + foe.body: hit(foe, amount)
 
 
-func blast(at: Vector2, amount: float) -> void:
-	effect(&"explode", at, Vector2.ZERO, 28, 0.22)
-	area(at, 28, amount)
+# Additional damage never re-enters strike; kills still resolve through hit once.
+func additional_hit(foe: Foe, power: float, attack: Attack, effect_id: int) -> void:
+	if attack.claim(effect_id, foe): hit(foe, power)
 
 
-func strike(foe: Foe, power: float, weapon_id: int, secondary := false) -> void:
+func additional_area(at: Vector2, radius: float, power: float, attack: Attack, effect_id: int, excluded: Foe = null) -> void:
+	for foe: Foe in foes.duplicate():
+		if foe != excluded and at.distance_to(foe.pos) <= radius + foe.body:
+			additional_hit(foe, power, attack, effect_id)
+
+
+func strike(foe: Foe, power: float, weapon_id: int, shot: Shot = null, attack: Attack = null) -> void:
 	if phase != Phase.PLAY or not foes.has(foe): return
-	if owned.has(150) and randf() < 0.15: power *= 3.2
-	if owned.has(496) and foe != boss and randf() < 0.15: power = maxf(power, foe.hp)
+	if shot != null:
+		attack = shot.attack
+		if shot.shard or shot.returned:
+			if not shot.returned or attack.claim(5, foe): hit(foe, power)
+			return
+	if attack == null: attack = Attack.new()
+	if not attack.criticals.has(foe):
+		attack.criticals[foe] = owned.has(150) and randf() < 0.15
+	var first := not attack.procs.has(foe)
+	attack.procs[foe] = true
+	var direct := power * (2.0 if attack.criticals[foe] else 1.0)
+	if first and owned.has(496) and foe != boss and randf() < 0.15: direct = maxf(direct, foe.hp)
 	var at := foe.pos
-	hit(foe, power)
+	hit(foe, direct)
 	if phase != Phase.PLAY: return
+	if owned.has(169) and foe.hp < 0:
+		var next := nearest(at)
+		if next: additional_hit(next, -foe.hp, attack, 169)
+	if not first: return
 	hit_count += 1
 	if foe.hp > 0:
+		if owned.has(103) and randf() < 0.35: foe.poison = 2.0
 		if foe.kind != Kind.BOSS:
-			if owned.has(103) and randf() < 0.35: foe.poison = 2.0
 			if owned.has(231) and randf() < 0.35: foe.slow = 3.0
 			if owned.has(201) and randf() < 0.25: foe.confusion = 2.0
 			if owned.has(228) and randf() < 0.2: foe.fear = 2.0
 			if owned.has(200) and randf() < 0.2: foe.charm = 2.0
 		if owned.has(618): foe.marked = 3.0
 		if owned.has(309): foe.pos += player.direction_to(at) * 4
-	elif owned.has(169) and foe.hp < 0:
-		var next := nearest(at)
-		if next: hit(next, -foe.hp)
-	if secondary or phase != Phase.PLAY: return
 	if owned.has(374) and randf() < 0.1:
 		effect(&"beam", at - Vector2(0, 45), at, 3, 0.18)
-		hit(foe, 3.5)
-	if owned.has(257) and randf() < 0.2: blast(at, power * 1.5)
+		additional_hit(foe, 3.5, attack, 374)
+		if phase != Phase.PLAY: return
+	if owned.has(257) and randf() < 0.2:
+		effect(&"explode", at, Vector2.ZERO, 28, 0.22)
+		additional_area(at, 28, power * 1.5, attack, 257)
+		if phase != Phase.PLAY: return
 	if owned.has(401) and randf() < 0.2:
-		hazards.append({"kind":"bomb", "pos":at, "target":foe, "life":0.55, "power":power * 1.5})
+		hazards.append({"kind":"bomb", "pos":at, "target":foe, "life":0.55, "power":power * 1.5, "attack":attack})
 	if owned.has(616) and randf() < 0.15:
-		hazards.append({"kind":"fire", "pos":at, "life":2.0, "tick":0.0, "power":power * 0.4})
+		hazards.append({"kind":"fire", "pos":at, "life":2.0, "power":power * 0.4})
 	if owned.has(494):
 		var excluded := [foe]
 		var from := at
@@ -929,21 +1058,48 @@ func strike(foe: Foe, power: float, weapon_id: int, secondary := false) -> void:
 			var next := nearest(from, excluded)
 			if next == null or next.pos.distance_to(from) > 85: break
 			effect(&"beam", from, next.pos, 1, 0.16)
-			hit(next, power)
+			additional_hit(next, power, attack, 494)
+			if phase != Phase.PLAY: return
 			excluded.append(next)
 			from = next.pos
 	if owned.has(149) and weapon_id in [68, 114]:
-		blast(at, 1.5)
-	var fragments := 2 * has_item(104) + 4 * has_item(224)
-	if fragments > 0:
-		if weapon_id in [68, 118, 395, 244, 114, 579]:
-			effect(&"explode", at, Vector2.ZERO, 24, 0.16)
-			area(at, 24, power * 0.25 * fragments)
-		else:
-			for index in fragments:
-				var dir := aim.rotated((index + 0.5) * TAU / fragments)
-				var fragment := bullet(at + dir * 4, dir, power * 0.5, weapon_id, true)
-				fragment.hits.append(foe)
+		effect(&"explode", at, Vector2.ZERO, 28, 0.22)
+		additional_area(at, 28, 1.5, attack, 149)
+		if phase != Phase.PLAY: return
+	if not owned.has(104) and not owned.has(224): return
+	if weapon_id in [68, 118, 395, 244, 114, 579]:
+		effect(&"explode", at, Vector2.ZERO, 24, 0.16)
+		additional_area(at, 24, power * (0.5 * has_item(104) + has_item(224)), attack, 104, foe)
+		return
+	if shot != null:
+		if shot.has_split: return
+		shot.has_split = true
+	var fragments := mini(4, 2 * has_item(104) + 3 * has_item(224))
+	for index in fragments:
+		var dir := aim.rotated((index + 0.5) * TAU / fragments)
+		var fragment := bullet(at + dir * 4, dir, power * 0.5, weapon_id, true, attack)
+		fragment.excluded = foe
+
+
+func shot_contacts(shot: Shot, start: Vector2) -> Array[Foe]:
+	var contacts: Array[Foe] = []
+	var entry := {}
+	var low := start.min(shot.pos)
+	var high := start.max(shot.pos)
+	for foe in foes:
+		var radius := foe.body + 3.0
+		if foe.pos.x < low.x - radius or foe.pos.x > high.x + radius or foe.pos.y < low.y - radius or foe.pos.y > high.y + radius: continue
+		if foe == shot.excluded or foe in shot.hits: continue
+		var t := 0.0
+		if start.distance_squared_to(foe.pos) > radius * radius:
+			if start == shot.pos: continue
+			t = Geometry2D.segment_intersects_circle(start, shot.pos, foe.pos, radius)
+			if t < 0.0: continue
+		entry[foe] = t
+		contacts.append(foe)
+	if contacts.size() > 1:
+		contacts.sort_custom(func(a: Foe, b: Foe): return entry[a] < entry[b])
+	return contacts
 
 
 func tick_shots(delta: float) -> void:
@@ -952,8 +1108,10 @@ func tick_shots(delta: float) -> void:
 		var previous := shot.pos
 		if owned.has(3) and not shot.hostile and not shot.returned:
 			var target := shot.target
-			if target == null or target.hp <= 0 or not foes.has(target) or target in shot.hits or (shot.weapon_id == 0 and player.distance_squared_to(target.pos) > PISTOL_LOCK_RANGE * PISTOL_LOCK_RANGE):
-				target = nearest(shot.pos, shot.hits, shot.weapon_id == 0)
+			if target == null or target == shot.excluded or target.hp <= 0 or not foes.has(target) or target in shot.hits or (shot.weapon_id == 0 and player.distance_squared_to(target.pos) > PISTOL_LOCK_RANGE * PISTOL_LOCK_RANGE):
+				var excluded := shot.hits.duplicate()
+				if shot.excluded != null: excluded.append(shot.excluded)
+				target = nearest(shot.pos, excluded, shot.weapon_id == 0)
 				shot.target = target
 			if target:
 				shot.vel = shot.vel.rotated(clampf(shot.vel.angle_to(target.pos - shot.pos + target.velocity * (shot.pos.distance_to(target.pos) / SHOT_SPEED)), -delta * 2.5, delta * 2.5))
@@ -963,7 +1121,7 @@ func tick_shots(delta: float) -> void:
 			var path := Geometry2D.get_closest_point_to_segment(player, previous, shot.pos)
 			if owned.has(57) and block_left <= 0:
 				for index in orbit_count():
-					if orbit_position(index).distance_to(shot.pos) < 10:
+					if orbit_position(index).distance_to(shot.pos) < GUARD_BLOCK_RADIUS:
 						block_left = 1.0
 						shot.life = 0
 						break
@@ -971,19 +1129,20 @@ func tick_shots(delta: float) -> void:
 				hurt(int(shot.power))
 				shot.life = 0
 		else:
-			for foe: Foe in foes.duplicate():
-				if foe in shot.hits: continue
-				var point := Geometry2D.get_closest_point_to_segment(foe.pos, previous, shot.pos)
-				if point.distance_to(foe.pos) > foe.body + 3: continue
+			for foe in shot_contacts(shot, previous):
+				if not foes.has(foe): continue
+				var impact := foe.pos
 				shot.hits.append(foe)
-				strike(foe, shot.power, shot.weapon_id, shot.shard)
-				if shot.explosive and phase == Phase.PLAY:
+				strike(foe, shot.power, shot.weapon_id, shot)
+				if phase != Phase.PLAY: return
+				if shot.explosive:
 					# The direct target already took the impact.
 					for nearby: Foe in foes.duplicate():
-						if nearby != foe and nearby.pos.distance_to(foe.pos) <= 28 + nearby.body:
-							hit(nearby, shot.power)
-					effect(&"explode", foe.pos, Vector2.ZERO, 28, 0.22)
-					if foe.pos.distance_to(player) < 35: hurt(17)
+						if nearby != foe and nearby.pos.distance_to(impact) <= 28 + nearby.body:
+							additional_hit(nearby, shot.power, shot.attack, 149)
+							if phase != Phase.PLAY: return
+					effect(&"explode", impact, Vector2.ZERO, 28, 0.22)
+					if impact.distance_to(player) < 35: hurt(17)
 				if not owned.has(48) or shot.explosive:
 					shot.life = 0
 					break
@@ -997,6 +1156,7 @@ func tick_shots(delta: float) -> void:
 					shot.pos = shot.pos.clamp(rect.position, rect.end - Vector2.ONE)
 				elif owned.has(5) and not shot.returned:
 					shot.returned = true
+					shot.power *= 0.5
 					shot.vel = shot.pos.direction_to(player) * 285
 					shot.pos = shot.pos.clamp(rect.position, rect.end - Vector2.ONE)
 					shot.hits.clear()
@@ -1005,18 +1165,20 @@ func tick_shots(delta: float) -> void:
 
 
 func tick_hazards(delta: float) -> void:
+	var burning := {}
 	for zone: Dictionary in hazards.duplicate():
 		if phase != Phase.PLAY: return
 		zone.life -= delta
 		match zone.kind:
 			"bomb":
 				if zone.target.hp > 0: zone.pos = zone.target.pos
-				if zone.life <= 0: blast(zone.pos, zone.power)
+				if zone.life <= 0:
+					effect(&"explode", zone.pos, Vector2.ZERO, 28, 0.22)
+					additional_area(zone.pos, 28, zone.power, zone.attack, 401)
 			"fire":
-				zone.tick -= delta
-				if zone.tick <= 0:
-					area(zone.pos, 20, zone.power)
-					zone.tick = 0.4
+				for foe in foes:
+					if foe.pos.distance_to(zone.pos) <= 20 + foe.body:
+						burning[foe] = maxf(burning.get(foe, 0.0), zone.power)
 			"ring":
 				zone.pos += zone.dir * 180 * delta
 				if owned.has(5) and not zone.returned and zone.life <= 0.45:
@@ -1030,9 +1192,11 @@ func tick_hazards(delta: float) -> void:
 					var contact := foe.pos
 					laser_impact(contact, zone.pos.direction_to(contact), owned.has(118))
 					var power := float(zone.power) * lerpf(0.75, 1.5, 1 - float(zone.life) / 0.9)
-					if owned.has(118): power *= 1.5
-					if owned.has(48): power *= 1.15
-					strike(foe, power, 395)
+					power *= weapon_multiplier(395)
+					if zone.returned:
+						if zone.attack.claim(5, foe): hit(foe, power * 0.5)
+					else:
+						strike(foe, power, 395, null, zone.attack)
 					if phase != Phase.PLAY: return
 					if owned.has(221) and not zone.bounced:
 						var next := refract_target(contact, zone.hits.keys())
@@ -1049,11 +1213,17 @@ func tick_hazards(delta: float) -> void:
 			"sweep":
 				zone.angle = float(zone.angle) + float(zone.spin) * delta
 				var heading := Vector2.from_angle(float(zone.angle))
-				var point := Geometry2D.get_closest_point_to_segment(player, zone.pos, zone.pos + heading * 760.0)
-				if point.distance_to(player) < 40.0:
+				var offset: Vector2 = player - zone.pos
+				var along := offset.dot(heading)
+				if along >= 0.0 and along <= SWEEP_LENGTH and absf(offset.cross(heading)) < SWEEP_WIDTH * 0.5:
 					hurt(CONTACT_DAMAGE[Kind.BOSS][stage - 1])
 					if phase != Phase.PLAY: return
 		if zone.life <= 0: hazards.erase(zone)
+
+	for foe: Foe in burning:
+		if foe.fire_next <= elapsed:
+			foe.fire_next = elapsed + 0.4
+			hit(foe, burning[foe])
 
 
 func tick_foes(delta: float) -> void:
@@ -1123,6 +1293,14 @@ func tick_foes(delta: float) -> void:
 			Kind.BOSS:
 				if tick_boss(foe, delta):
 					continue
+				if foe.boss_kind == 3:
+					# A blink can change the distance during tick_boss.
+					distance = foe.pos.distance_to(player)
+					direction = foe.pos.direction_to(player)
+					if distance < 130.0:
+						direction = -direction if distance > 0.0 else -foe.aim
+					elif distance <= 210.0:
+						direction = Vector2.ZERO
 		var separation := Vector2.ZERO
 		for other in foes:
 			if other == foe:
@@ -1165,6 +1343,7 @@ func tick_boss(foe: Foe, delta: float) -> bool:
 				1:
 					# 石喉兽: slam, then a fan of arrows at the player.
 					var spread := foe.pos.direction_to(player)
+					if spread.is_zero_approx(): spread = foe.aim
 					for index in 12:
 						enemy_arrow(foe.pos, spread.rotated((index - 5.5) * (PI / 4.0) / 5.5), 168.0)
 				3:
@@ -1182,7 +1361,8 @@ func tick_boss(foe: Foe, delta: float) -> bool:
 		2:
 			return tick_brood(foe, delta)
 		3:
-			return tick_warden(foe, delta)
+			tick_warden(foe, delta)
+			return false
 	foe.skill -= delta
 	if foe.skill <= 0.0 and player.distance_to(foe.pos) < 320.0:
 		start_boss_windup(foe)
@@ -1203,8 +1383,12 @@ func tick_jaw(foe: Foe, delta: float) -> bool:
 # Floor 2: 噬群母 — summons escorts, then telegraphs a straight charge.
 func tick_brood(foe: Foe, delta: float) -> bool:
 	if foe.charge > 0.0:
+		var start := foe.pos
+		foe.pos += foe.dash_dir * 500.0 * minf(delta, foe.charge)
 		foe.charge -= delta
-		foe.pos += foe.dash_dir * 500.0 * delta
+		var closest := Geometry2D.get_closest_point_to_segment(player, start, foe.pos)
+		if closest.distance_to(player) < foe.body + 7.0:
+			hurt(BOSS_CONTACT[stage - 1])
 		if foe.charge <= 0.0:
 			effect(&"blast", foe.pos, Vector2.ZERO, 30, 0.25)
 			for index in 20:
@@ -1219,14 +1403,14 @@ func tick_brood(foe: Foe, delta: float) -> bool:
 		return true
 	foe.skill -= delta
 	if foe.skill <= 0.0:
-		foe.skill = 1.5
+		foe.skill = 3.0
 		summon_brood(foe)
 		return true
 	foe.summon -= delta
 	if foe.summon <= 0.0 and player.distance_to(foe.pos) < 420.0:
 		foe.summon = 2.5
 		foe.warn = 0.3
-		foe.dash_dir = foe.pos.direction_to(player)
+		foe.dash_dir = foe.aim
 		hazards.append({"kind": "dash", "pos": foe.pos, "dir": foe.dash_dir, "length": 262.5, "width": foe.body * 2.0, "life": 0.3, "duration": 0.3})
 		return true
 	foe.volley -= delta
@@ -1244,19 +1428,13 @@ func summon_brood(foe: Foe) -> void:
 		if foes.size() >= FOE_CAP:
 			break
 		var at := foe.pos + Vector2.from_angle(index * TAU / 3.0 + elapsed * 0.7) * 36.0
-		var escort := Foe.new(at, Kind.ELITE, ELITE_HP[stage - 1], 48.0 + stage * 4, 11)
+		var escort := Foe.new(at, Kind.ELITE, 30.0, 48.0 + stage * 4, 11)
 		escort.xp_reward = 0
 		foes.append(escort)
 
 
 # Floor 3: 守门者 — keeps its distance, alternates a spiral barrage with a sweeping beam.
-func tick_warden(foe: Foe, delta: float) -> bool:
-	var offset := player - foe.pos
-	var distance := offset.length()
-	if distance > 210.0:
-		foe.pos += offset.normalized() * foe.speed * delta
-	elif distance < 130.0:
-		foe.pos -= offset.normalized() * foe.speed * delta
+func tick_warden(foe: Foe, delta: float) -> void:
 	if foe.sweep > 0.0:
 		foe.sweep -= delta
 		foe.warn -= delta
@@ -1266,21 +1444,21 @@ func tick_warden(foe: Foe, delta: float) -> bool:
 			for arm in 3:
 				var dir := foe.spiral_dir.rotated(arm * TAU / 3.0)
 				enemy_arrow(foe.pos + dir * 12.0, dir, 168.0)
-		return true
+		return
 	foe.skill -= delta
 	if foe.skill <= 0.0:
 		foe.skill = 3.2
 		if randf() < 0.4:
 			warden_blink(foe)
-		if randf() < 0.45:
+		if foe.sweep_next:
 			cast_sweep(foe)
 		else:
 			foe.sweep = 2.2
 			foe.spiral_dir = foe.pos.direction_to(player)
+			if foe.spiral_dir.is_zero_approx(): foe.spiral_dir = foe.aim
 			foe.aim = foe.spiral_dir
 			foe.warn = 0.0
-		return true
-	return false
+		foe.sweep_next = not foe.sweep_next
 
 
 func warden_blink(foe: Foe) -> void:

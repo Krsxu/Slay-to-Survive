@@ -12,7 +12,7 @@ const Items = preload("res://items.gd")
 
 
 func _ready() -> void:
-	for label in ["全部", "武器", "特效", "属性", "生存", "条件强化", "已持有"]:
+	for label in ["全部", "武器", "核心", "机制", "属性", "已持有"]:
 		category.add_item(label)
 	%Open.pressed.connect(open_panel)
 	%Resume.pressed.connect(close_panel)
@@ -120,14 +120,14 @@ func refresh_details() -> void:
 func take_selected() -> void:
 	var id := selected_id()
 	if not panel.visible or add_button.disabled or not game.can_grant(id): return
-	if game.phase == Game.Phase.PLAY:
-		game.grant(id)
-	else:
+	if game.phase in [Game.Phase.LEVEL, Game.Phase.REWARD]:
 		game.claim_card(id)
+	else:
+		game.grant(id)
 	refresh_catalog()
 
 
 func level_up() -> void:
-	if not panel.visible: return
+	if not panel.visible or level_button.disabled: return
 	game.complete_level()
 	refresh_details()
