@@ -21,6 +21,7 @@ const COURT = preload("res://assets/windcourt.png")
 
 @onready var game := get_parent() as Game
 var camera := Vector2.ZERO
+var last_draw_state: Array = []
 var cjk := SystemFont.new()
 var panel := StyleBoxTexture.new()
 var card := StyleBoxTexture.new()
@@ -49,6 +50,16 @@ func style(box: StyleBoxTexture, tile: int, tint: Color) -> void:
 
 
 func _process(_delta: float) -> void:
+	if game == null: return
+	# Canvas commands remain valid between physics ticks and while menus are paused.
+	# The title alone animates from wall-clock time rather than game time.
+	if game.phase != Game.Phase.TITLE:
+		var state := [game.elapsed, game.phase, game.menu_open, game.inv_page, game.player,
+			game.hp, game.max_hp, game.xp, game.level, game.stage, game.floor_levels,
+			game.kills, game.owned.size(), game.rage, game.hit_count, game.boss,
+			game.choices.duplicate(), Input.is_key_pressed(KEY_SHIFT), get_viewport().get_mouse_position(), get_viewport_rect().size]
+		if state == last_draw_state: return
+		last_draw_state = state
 	queue_redraw()
 
 
@@ -462,6 +473,42 @@ func draw_hud() -> void:
 	text(Vector2(8, 378), "TAB 状态与道具", 9, Color(GRAY, 0.75))
 
 
+# Card text in the inventory describes an owned item. Only offers show a before/after.
+func offer_lines(id: int) -> Array:
+	var lines: Array = Game.Items.CARDS[id].slice(1)
+	if id in [104, 224]:
+		var other := 224 if id == 104 else 104
+		if game.owned.has(other):
+			lines[0] = "半伤碎片 %d → 4 枚" % (3 if other == 224 else 2)
+			lines[1] = "激光和近战对周围敌人造成 150% 伤害"
+		return lines
+	if id not in [1, 28, 51, 245, 358, 2, 153, 330]: return lines
+	# Project only deterministic stat cards. Keep gameplay and its RNG untouched.
+	var preview := Game.new()
+	preview.owned = game.owned.duplicate()
+	preview.owned[id] = true
+	preview.max_hp = game.max_hp
+	preview.hp = mini(game.hp + Game.LEVEL_HEAL, game.max_hp) if game.phase == Game.Phase.LEVEL else game.hp
+	preview.rage = game.rage
+	preview.hit_count = game.hit_count
+	preview.treatment = game.treatment
+	match id:
+		1:
+			lines.append("手枪每秒 %.2f → %.2f 次攻击" % [game.fire_rate(), preview.fire_rate()])
+		28:
+			lines.append("每秒移动 %d → %d 像素" % [roundi(game.move_speed()), roundi(preview.move_speed())])
+		51:
+			lines.append("当前攻击力 %.2f → %.2f" % [game.base_damage(), preview.base_damage()])
+		245, 358, 2, 153:
+			lines[0] = "手枪每次 %d → %d 发" % [game.multishot(), preview.multishot()]
+		330:
+			lines[1] = "通用增伤 %+.0f%% → %+.0f%%" % [100 * game.damage_bonus(), 100 * preview.damage_bonus()]
+			if game.owned.has(118):
+				lines.append("血线蓄力 %.2f → %.2f 秒" % [game.charge_time(118), preview.charge_time(118)])
+	preview.free()
+	return lines
+
+
 func draw_overlay() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.025, 0.038, 0.065, 0.84))
 	if game.phase in [Game.Phase.LEVEL, Game.Phase.REWARD]:
@@ -480,14 +527,22 @@ func draw_overlay() -> void:
 			draw_style_box(selected if rect.has_point(get_viewport().get_mouse_position()) else card, rect)
 			draw_line(rect.position + Vector2(9, 6), rect.position + Vector2(189, 6), tint, 2)
 			text(rect.position + Vector2(12, 24), "[%d]  %s" % [index + 1, Game.Items.TIERS[rank]], 11, tint)
-			var label := Game.Items.type_label(id)
+			var label := Game.Items.type_label(id).rsplit(" · ", true, 1)[-1] as String
+			if label == "取舍": label = ""
 			var label_width := cjk.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			text(Vector2(rect.end.x - 12 - label_width, rect.position.y + 24), label, 12, TEAL)
 			text(rect.position + Vector2(12, 47), data[0], 18, PAPER)
-			for line in range(1, data.size()):
-				var line_width := cjk.get_string_size(str(data[line]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var lines := offer_lines(id)
+			for line in lines.size():
+				var line_width := cjk.get_string_size(str(lines[line]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 				var font_size := clampi(floori(12.0 * 174.0 / maxf(174.0, line_width)), 8, 12)
-				text(rect.position + Vector2(12, 53 + line * 17), fit(str(data[line]), font_size, 174), font_size, PAPER)
+				text(rect.position + Vector2(12, 66 + line * 15), fit(str(lines[line]), font_size, 174), font_size, PAPER)
+		var hint := Rect2(425, 261, 196, 24)
+		text(Vector2(523, 277), "命中规则  [按住 Shift]", 10, TEAL, true)
+		if hint.has_point(get_viewport().get_mouse_position()) or Input.is_key_pressed(KEY_SHIFT):
+			text(Vector2(320, 311), "一次攻击打中同一敌人多次，只在第一下判定命中特效和暴击。", 11, PAPER, true)
+			text(Vector2(320, 330), "碎片避开原目标。回程对每个敌人最多打一次。两者都不暴击，也不触发命中特效。", 11, PAPER, true)
+			text(Vector2(320, 349), "同一次攻击的同种爆炸、雷链或溅射只伤同一敌人一次。火焰重叠时取最高伤害。", 11, PAPER, true)
 		if reward:
 			draw_style_box(card, game.skip_rect())
 			text(Vector2(320, 286), "跳过奖励  [X]", 12, PAPER, true)
