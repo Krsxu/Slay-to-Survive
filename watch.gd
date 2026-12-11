@@ -863,12 +863,13 @@ func variant_leader(foe: Foe) -> Foe:
 		return foe
 	var roll := randf()
 	# Floor 1 only rolls slimes; imps join from floor 2, eyes from floor 3.
-	var slime_chance := 0.15 if stage == 1 else 0.12
+	var slime_chance := 0.20 if stage == 1 else 0.12
+	var imp_chance := 0.20 if stage == 2 else 0.15
 	if roll < slime_chance:
 		return Foe.new(foe.pos, Kind.SLIME, LEADER_HP[stage - 1], 40.0 + stage * 4, 6)
-	if stage >= 2 and roll < 0.27:
+	if stage >= 2 and roll < slime_chance + imp_chance:
 		return Foe.new(foe.pos, Kind.IMP, LEADER_HP[stage - 1] * 0.8, 52.0 + stage * 6, 6)
-	if stage >= 3 and roll < 0.42:
+	if stage >= 3 and roll < slime_chance + imp_chance + 0.15:
 		return Foe.new(foe.pos, Kind.EYE, LEADER_HP[stage - 1] * 0.5, 44.0 + stage * 3, 6)
 	return foe
 
