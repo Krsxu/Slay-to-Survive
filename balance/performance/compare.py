@@ -16,7 +16,7 @@ assert before != root and (before/'watch.gd').is_file()
 folder = root/'balance/performance'
 godot = '/Applications/Godot.app/Contents/MacOS/Godot'
 (before/'balance/performance').mkdir(exist_ok=True)
-for name in ['micro.gd','frames.gd','trace.gd','render.gd']:
+for name in ['micro.gd','frames.gd','trace.gd','render.gd','loadout.gd']:
     shutil.copy2(folder/name,before/'balance/performance'/name)
 
 def run(path,script,headless=True):
@@ -27,6 +27,8 @@ def run(path,script,headless=True):
     return p.stdout.splitlines()
 
 sources = ['watch.gd','watch_art.gd','items.gd','smoke_test.gd'] + ['balance/performance/'+p.name for p in folder.glob('*.gd')]
+if args.render: sources.append('assets/dungeon.png')
+
 def hashes(path):
     return {name:hashlib.sha256((path/name).read_bytes()).hexdigest() for name in sources if (path/name).exists()}
 manifest = {version:hashes(path) for version,path in [('before',before),('after',root)]}

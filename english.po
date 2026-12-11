@@ -63,6 +63,9 @@ msgstr "Victory"
 msgid "阵亡"
 msgstr "Defeated"
 
+msgid "存活 %02d:%02d    ·    击退 %d"
+msgstr "Time %02d:%02d    ·    Kills %d"
+
 msgid "存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d"
 msgstr "Time %02d:%02d    ·    Kills %d    ·    Floor %d    ·    Items %d"
 

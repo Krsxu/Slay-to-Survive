@@ -11,6 +11,7 @@ const UI_SMALL = preload("res://assets/kenney/ui-small.png")
 const UI_LARGE = preload("res://assets/kenney/ui-large.png")
 const SPARK = preload("res://assets/pixelfx/impacts-hit-spark.png")
 const SHIELD = preload("res://assets/pixelfx/impacts-shield-block.png")
+const WARDEN_BURST = preload("res://assets/pixelfx/arcane-mana-burst.png")
 const SLAM = preload("res://assets/pixelfx/impacts-ground-slam.png")
 const SWORD_ARC = preload("res://assets/sword-arc/sword.png")
 const COOKER_SEAL = preload("res://assets/cooker-seal.png")
@@ -27,7 +28,9 @@ const RED := Color("#fb846f")
 const LASER_HEIGHT := Vector2(0, -8)
 const RING_TILE := Rect2(352, 96, 64, 64)
 const COURT = preload("res://assets/windcourt.png")
-const MOBS = preload("res://assets/monsters.png")
+# The last row packs monsters.png and Kenney tile 81 beside the dungeon sprites.
+const MOB_ROW := 512
+const FOE_SHADOW := Rect2(96, MOB_ROW, 16, 16)
 
 @onready var game := get_parent() as Game
 var camera := Vector2.ZERO
@@ -69,7 +72,7 @@ func _process(_delta: float) -> void:
 	if game.phase != Game.Phase.TITLE:
 		var state := [TranslationServer.get_locale(), game.elapsed, game.phase, game.menu_open, game.inv_page, game.player,
 			game.hp, game.max_hp, game.xp, game.level, game.stage, game.floor_levels,
-			game.kills, game.owned.size(), game.rage, game.hit_count, game.boss,
+			game.kills, game.owned.size(), game.rage, game.hit_count, game.boss, game.boss_death_time,
 			game.choices.duplicate(), game.pending_weapon, get_viewport().get_mouse_position(), get_viewport_rect().size]
 		if state == last_draw_state: return
 		last_draw_state = state
@@ -83,6 +86,10 @@ func _draw() -> void:
 		draw_title()
 		return
 	camera = (game.player - Game.HERO_SCREEN).round()
+	if game.dying_boss != null:
+		var focus := smoothstep(0.0, Game.FINAL_HIT_TIME, game.boss_death_time)
+		var boss_center := game.dying_boss.pos + Vector2(0, -48)
+		camera = camera.lerp(boss_center - VIEW * 0.5, focus).round()
 	draw_floor()
 	if game.owned.has(331):
 		var frame := floori(game.elapsed * 10.0) % 32
@@ -149,13 +156,27 @@ func _draw() -> void:
 		var direction := game.player.direction_to(game.boss.pos)
 		var distance := minf(296.0 / maxf(absf(direction.x), 0.001), 120.0 / maxf(absf(direction.y), 0.001))
 		icon(8, Game.HERO_SCREEN + direction * distance, 21.0, GOLD, direction.angle() + PI / 2.0)
-	if game.phase != Game.Phase.PLAY:
+	if game.dying_boss != null:
+		draw_warden_death()
+	elif game.phase != Game.Phase.PLAY:
 		draw_overlay()
 	elif game.menu_open:
 		draw_hud()
 		draw_inventory()
 	else:
 		draw_hud()
+
+
+func draw_warden_death() -> void:
+	var time := game.boss_death_time
+	var focus := smoothstep(0.0, Game.FINAL_HIT_TIME, time)
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.035, 0.025, 0.10, 0.26 * focus))
+	var progress := clampf((time - Game.FINAL_HIT_TIME) / Game.WARDEN_BURST_TIME, 0.0, 1.0)
+	if progress < 0.35:
+		draw_foe(game.dying_boss)
+	if time >= Game.FINAL_HIT_TIME:
+		var center := game.dying_boss.pos - camera + Vector2(0, -66)
+		animate(WARDEN_BURST, Vector2(208, 150), 22, progress, center, Vector2(260, 188))
 
 
 func draw_title() -> void:
@@ -235,20 +256,16 @@ func draw_foe(foe: Game.Foe) -> void:
 	var size := Vector2(16, 16)
 	var source := Vector2(432 + frame * 16, 88)
 	var tint := Color("#afbed8")
-	var sheet: Texture2D = ART
 	match foe.kind:
 		Game.Kind.SLIME:
-			source = Vector2((frame % 2) * 16, 0)
+			source = Vector2((frame % 2) * 16, MOB_ROW)
 			tint = Color("#bff0a8")
-			sheet = MOBS
 		Game.Kind.IMP:
-			source = Vector2((2 + frame % 2) * 16, 0)
+			source = Vector2((2 + frame % 2) * 16, MOB_ROW)
 			tint = Color("#ffb4a2")
-			sheet = MOBS
 		Game.Kind.EYE:
-			source = Vector2((4 + frame % 2) * 16, 0)
+			source = Vector2((4 + frame % 2) * 16, MOB_ROW)
 			tint = Color("#d8ecff")
-			sheet = MOBS
 		Game.Kind.MINION:
 			tint = Color("#9ba995")
 		Game.Kind.ARCHER:
@@ -280,12 +297,20 @@ func draw_foe(foe: Game.Foe) -> void:
 	if foe.frozen > 0: tint = TEAL
 	elif foe.poison > 0: tint = Color("#9ac56d")
 	elif foe.charm > 0: tint = Color("#e9a6c9")
-	icon(81, at, foe.body * (1.5 if foe.kind == Game.Kind.BOSS else 2.3), Color(0.23, 0.23, 0.28, 0.55))
+	var shadow_size := Vector2.ONE * foe.body * (1.5 if foe.kind == Game.Kind.BOSS else 2.3)
+	var collapse := 0.0
+	if foe == game.dying_boss:
+		collapse = smoothstep(Game.FINAL_HIT_TIME, Game.FINAL_HIT_TIME + Game.WARDEN_BURST_TIME * 0.35, game.boss_death_time)
+		shadow_size *= 1.0 - collapse
+		tint = PAPER.lerp(Color("#c4a3ff"), collapse)
+		tint.a = 1.0 - collapse
+	draw_texture_rect_region(ART, Rect2(at - shadow_size * 0.5, shadow_size), FOE_SHADOW, Color(0.23, 0.23, 0.28, 0.55))
 	var facing := -1.0 if foe.aim.x < 0 else 1.0
 	var zoom := 0.8 if foe.kind == Game.Kind.MINION else 1.0
 	if foe.kind == Game.Kind.BOSS:
 		zoom = 3.0 if foe.boss_kind <= 0 else [3.0, 7.0, 6.0][foe.boss_kind - 1]
-	sprite(at + Vector2(0, 1 - lift), source, size, tint, facing, zoom, sheet)
+	sprite(at + Vector2(0, 1 - lift - 48 * collapse), source, size, tint, facing, zoom * (1.0 - collapse))
+	if foe == game.dying_boss: return
 	if foe.kind == Game.Kind.ARCHER:
 		if foe.bow_draw_left > 0.0:
 			var pull := 1.0 - foe.bow_draw_left / Game.BOW_DRAW_TIME
@@ -475,13 +500,16 @@ func draw_effect(fx: Game.Effect) -> void:
 		&"laser", &"blood":
 			at += LASER_HEIGHT
 			var end := fx.vector - camera + LASER_HEIGHT
-			if fx.gun>=0:
-				var shot_dir:=fx.pos.direction_to(fx.vector)
-				var latest:=is_equal_approx(fx.emitted,float(game.gun_time.get(fx.gun,-1.0)))
-				if not latest and fx.type==&"blood": return
-				var muzzle:=fx.muzzle
-				if latest and game.gun_mount(fx.gun) >= 0 and fx.duration-fx.life<0.068: muzzle=game.player+game.muzzle_offset(fx.gun,shot_dir)
-				at = muzzle - camera
+			if fx.gun >= 0:
+				var shot_dir := fx.pos.direction_to(fx.vector)
+				var latest := fx.emitted == float(game.gun_time.get(fx.gun, -1.0))
+				if not latest: return
+				if fx.gun == 68:
+					at = (game.player - camera).round() + game.muzzle_offset(68, game.gun_dir(68))
+				elif fx.duration - fx.life < 0.068:
+					at = game.player - camera + game.muzzle_offset(fx.gun, shot_dir)
+				else:
+					at = fx.muzzle - camera
 				if (end - at).dot(shot_dir) <= 0: return
 			var tint := Color("#ff4a66") if fx.type == &"blood" else Color("#47dff8")
 			var fade := 1.0 - progress * progress
@@ -622,7 +650,11 @@ func draw_overlay() -> void:
 	text(Vector2(320, 132), tr("通关") if won else tr("阵亡"), 29, GOLD if won else PAPER, true)
 	var seconds := floori(game.elapsed)
 	var minute := floori(seconds / 60.0)
-	var summary := tr("存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d") % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
+	var summary: String
+	if won:
+		summary = tr("存活 %02d:%02d    ·    击退 %d") % [minute, seconds % 60, game.kills]
+	else:
+		summary = tr("存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d") % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
 	text(Vector2(320, 201), summary, 13, GRAY, true)
 	var button: Rect2 = game.restart_rect()
 	var hover := button.has_point(get_viewport().get_mouse_position())
@@ -665,10 +697,11 @@ func sprite_frame(texture: Texture2D, source: Rect2, at: Vector2, size: Vector2,
 	draw_set_transform(Vector2.ZERO)
 
 
-func sprite(at: Vector2, source: Vector2, size: Vector2, tint: Color, facing := 1.0, zoom := 1.0, sheet: Texture2D = ART) -> void:
-	draw_set_transform(at, 0.0, Vector2(facing, 1.0) * zoom)
-	draw_texture_rect_region(sheet, Rect2(Vector2(-size.x * 0.5, -size.y), size), Rect2(source, size), tint)
-	draw_set_transform(Vector2.ZERO)
+func sprite(at: Vector2, source: Vector2, size: Vector2, tint: Color, facing := 1.0, zoom := 1.0) -> void:
+	var scaled := size * zoom
+	# A negative width mirrors the sprite without changing the canvas transform.
+	var dest := Rect2(at - Vector2(scaled.x * 0.5, scaled.y), Vector2(scaled.x * facing, scaled.y))
+	draw_texture_rect_region(ART, dest, Rect2(source, size), tint)
 
 
 func text(at: Vector2, value: String, size: int, color: Color, centered := false) -> void:

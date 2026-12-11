@@ -668,12 +668,25 @@ func test_floor_rewards() -> void:
 		expect(game.boss != null and game.stage == floor_number, "the last upgrade starts each floor's boss")
 		if game.boss == null: break
 		var build := game.owned.duplicate()
+		var boss := game.boss
+		if floor_number == 3: game.enemy_arrow(game.player, Vector2.RIGHT, 100)
 		game.hit(game.boss, game.boss.hp)
 		if floor_number < 3:
 			expect(game.phase == Game.Phase.REWARD and game.choices.size() == 3, "each intermediate boss offers three rewards")
 			take_offer(game, 0)
 		else:
-			expect(game.phase == Game.Phase.VICTORY and game.choices.is_empty(), "final boss goes straight to victory")
+			expect(game.phase == Game.Phase.VICTORY and game.choices.is_empty(), "final kill records victory without an upgrade")
+			expect(game.dying_boss == boss, "the warden stays visible after the final hit")
+			var health := game.hp
+			var elapsed := game.elapsed
+			var arrow := game.shots.back() as Game.Shot
+			var start := arrow.pos
+			game.step(0.1, Vector2.ZERO)
+			expect(is_equal_approx(arrow.pos.x - start.x, 10.0 * Game.FINAL_HIT_SPEED), "projectiles drift in slow motion")
+			game.step(Game.FINAL_HIT_TIME, Vector2.ZERO)
+			expect(game.dying_boss == boss and game.shots.is_empty(), "the burst starts after slow motion")
+			game.step(Game.WARDEN_BURST_TIME, Vector2.ZERO)
+			expect(game.dying_boss == null and game.hp == health and game.elapsed == elapsed, "the sequence finishes without combat or extra run time")
 			game.choose(0)
 			expect(game.owned == build and game.boss == null and game.foes.is_empty(), "victory preserves the combat build and clears the arena")
 	expect(game.phase == Game.Phase.VICTORY and game.level == 10 and game.weapon_cooldowns.size() <= Items.WEAPON_LIMIT, "two boss rewards and the final kill complete the run")
@@ -1009,6 +1022,14 @@ func test_four_beam_volley() -> void:
 	game.tick_weapons(FRAME)
 	for foe in game.foes:
 		expect(is_equal_approx(foe.hp, 97.9), "each of four separate targets receives one beam")
+	game.free()
+
+	game = Game.new()
+	for id in [68, 330, 120, 1]: game.grant(id)
+	game.fire_beams(1, 68, [Vector2.RIGHT, Vector2.UP], Game.Attack.new())
+	expect(game.effects.size() == 2, "both simultaneous piercing rays are visible on release")
+	game.tick_effects(game.weapon_interval(68))
+	expect(game.effects.is_empty(), "old piercing rays expire before the next high-speed volley")
 	game.free()
 
 

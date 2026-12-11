@@ -1,16 +1,24 @@
 extends "res://smoke_test.gd"
 const Builds = preload("res://balance/dps.gd")
 
+const Loadout = preload("res://balance/performance/loadout.gd")
+
 func _initialize() -> void:
 	var routes := Builds.BUILDS.duplicate(true)
-	routes["effects"] = [[149,3,309],[182,257,401,616],[12,104,48,5]]
+	routes["effects"] = [[149,309],[182,257,401,616],[12,104,48,5]]
 	routes["status"] = [[207,579,231],[182,103,200,201],[12,228,596,494]]
 	for route in routes:
 		for stage_number in [1,2,3]:
 			var game := Game.new()
 			seed(5727)
+			var cards: Array = []
 			for stage_index in stage_number:
-				for id in routes[route][stage_index]: game.grant(id)
+				cards.append_array(routes[route][stage_index])
+			if not Loadout.equip(game, cards):
+				push_error("Invalid loadout for %s, floor %d: %s" % [route, stage_number, cards])
+				game.free()
+				quit(1)
+				return
 			game.dev_jump_to_boss(stage_number)
 			game.hp = 100000
 			game.max_hp = 100000

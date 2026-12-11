@@ -6,6 +6,9 @@ enum Kind { MELEE, ARCHER, ELITE, BOSS, MINION, SLIME, IMP, EYE }
 const BOW_DRAW_TIME := 0.36
 const DASH_TIME := 0.17
 const DASH_COOLDOWN := 1.5
+const FINAL_HIT_TIME := 0.55
+const FINAL_HIT_SPEED := 0.18
+const WARDEN_BURST_TIME := 1.2
 const HERO_SCREEN := Vector2(320, 204)
 const SCREEN := Vector2(640, 384)
 const CRIT_MULTIPLIER := 2.0
@@ -286,6 +289,8 @@ var orbit_position_stamp := Vector4(INF, INF, INF, INF)
 var orbit_position_rate := -1.0
 var planet_radius := 40.0
 var boss: Foe
+var dying_boss: Foe
+var boss_death_time := 0.0
 var boss_mark := Vector2.ZERO
 var boss_windup := 0.0
 var boss_windup_total := BOSS_WINDUP_TIME
@@ -304,7 +309,7 @@ var effects: Array[Effect] = []
 var hazards: Array[Dictionary] = []
 var sound_bank := {
 	&"slash": preload("res://assets/slash.wav"),
-	&"thrust_hit": preload("res://assets/slash_hit.wav"),
+	&"thrust": preload("res://assets/thrust.wav"),
 	&"dash": preload("res://assets/dash.wav"),
 	&"hurt": preload("res://assets/hurt.wav"),
 	&"level": preload("res://assets/level.wav"),
@@ -353,6 +358,7 @@ func start_run() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dying_boss != null: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if phase == Phase.TITLE:
 			start_run()
@@ -410,7 +416,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if phase == Phase.TITLE or menu_open:
 		return
-	if phase == Phase.PLAY:
+	if dying_boss != null:
+		step(delta, Vector2.ZERO)
+	elif phase == Phase.PLAY:
 		var direction := read_direction()
 		if elapsed > 0.0 or direction != Vector2.ZERO or dash_left > 0.0:
 			step(delta, direction)
@@ -541,7 +549,30 @@ func squads_per_wave() -> int:
 	return 1 if level == 1 else stage + 1
 
 
+func tick_boss_death(delta: float) -> void:
+	var slow_delta := minf(delta, maxf(FINAL_HIT_TIME - boss_death_time, 0.0)) * FINAL_HIT_SPEED
+	if slow_delta > 0.0:
+		tick_effects(slow_delta)
+		for shot in shots:
+			if shot.hang <= 0.0:
+				shot.pos += shot.vel * slow_delta
+		if dash_left > 0.0:
+			player += dash_vector * (80.0 / DASH_TIME) * minf(dash_left, slow_delta)
+			dash_left = maxf(0.0, dash_left - slow_delta)
+		elif moving:
+			player += facing * move_speed() * slow_delta
+	boss_death_time += delta
+	if slow_delta > 0.0 and boss_death_time >= FINAL_HIT_TIME:
+		shots.clear()
+		effects.clear()
+	if boss_death_time >= FINAL_HIT_TIME + WARDEN_BURST_TIME:
+		dying_boss = null
+
+
 func step(delta: float, direction: Vector2) -> void:
+	if dying_boss != null:
+		tick_boss_death(delta)
+		return
 	if phase != Phase.PLAY:
 		return
 	elapsed += delta
@@ -691,6 +722,8 @@ func boss_title() -> String:
 
 
 func dev_jump_to_boss(floor_number: int) -> void:
+	dying_boss = null
+	boss_death_time = 0.0
 	pending_weapon = -1
 	if phase == Phase.DEFEAT:
 		hp = max_hp
@@ -912,21 +945,24 @@ func hit(foe: Foe, amount: float) -> void:
 		imp_burst(foe)
 	if owned.has(4) and randf() < 0.25:
 		hp = mini(max_hp, hp + 5)
-	effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8, 0.28)
+	if foe != boss or stage != 3:
+		effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8, 0.28)
 	if foe == boss:
 		boss = null
 		boss_opening = false
 		boss_windup = 0
 		clear_foes()
-		shots.clear()
 		hazards.clear()
 		if stage == 3:
 			choices.clear()
 			phase = Phase.VICTORY
+			dying_boss = foe
+			boss_death_time = 0.0
 		else:
+			shots.clear()
 			phase = Phase.REWARD
 			choices = Items.draw(owned, true, stage)
-		play_sound(&"level", -8)
+			play_sound(&"level", -8)
 		return
 	xp += foe.xp_reward
 	if owned.has(596):
@@ -1117,6 +1153,7 @@ func start_melee(id: int, targets: Array[Foe], directions: Array[Vector2], power
 		thrust_directions = directions
 		thrust_power = power
 		thrust_impact_left = THRUST_PEAK
+		play_sound(&"thrust", -15)
 		effect(&"thrust", player, directions[0], THRUST_LENGTH, 0.20)
 		effects.back().directions = directions
 		return
@@ -1130,7 +1167,6 @@ func start_melee(id: int, targets: Array[Foe], directions: Array[Vector2], power
 func hit_melee_volley(id: int, directions: Array[Vector2], power: float, attack: Attack) -> void:
 	var thrust := id == 114
 	var reach := THRUST_LENGTH + THRUST_HALF_WIDTH if thrust else SWORD_REACH + 1
-	var any_hit := false
 	for foe in nearby_foes(player, reach):
 		var offset := foe.pos - player
 		var hits := 0
@@ -1146,13 +1182,11 @@ func hit_melee_volley(id: int, directions: Array[Vector2], power: float, attack:
 			if hits == 0: push = dir if thrust else offset.normalized()
 			hits += 1
 		if hits == 0: continue
-		any_hit = true
 		for i in hits:
 			strike(foe, power * weapon_multiplier(id), id, null, attack)
 			if phase != Phase.PLAY: return
 		if foe.hp > 0:
 			move_foe(foe, foe.pos + push * (12 if owned.has(221) else 8))
-	if thrust: play_sound(&"thrust_hit" if any_hit else &"slash", -15)
 
 
 func sword_reaches(foe: Foe, angle: float) -> bool:
@@ -1270,6 +1304,8 @@ func refract_target(at: Vector2, excluded: Array) -> Foe:
 func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int, attack: Attack = null) -> void:
 	if attack == null: attack = Attack.new()
 	var blood := weapon_id == 118
+	# Keep piercing-laser flashes shorter than the next volley, even at maximum attack speed.
+	var flash_time := minf(0.065, weapon_interval(68) * 0.8) if weapon_id == 68 else 0.17
 	var width := 5.0 if blood else 2.0
 	if blood and owned.has(69): width *= 1.5
 	var hit_order: Array[Foe] = []
@@ -1298,7 +1334,7 @@ func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int, attack: Atta
 					end = last_contact
 					break
 		if next == null and owned.has(5) and not contacts.is_empty(): end = last_contact
-		effect(&"blood" if blood else &"laser", at, end, width, 0.17)
+		effect(&"blood" if blood else &"laser", at, end, width, flash_time)
 		if leg == 0 and gun_mount(weapon_id) >= 0:
 			var fx := effects.back() as Effect
 			fx.gun = weapon_id

@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://c4u78d1te2p0j"
-path="res://.godot/imported/slash_hit.wav-858adfdfee8bc056f8f459f78af977f1.sample"
+path="res://.godot/imported/thrust.wav-54266f1de821e7687cc841dc7252bcb9.sample"
 
 [deps]
 
-source_file="res://assets/slash_hit.wav"
-dest_files=["res://.godot/imported/slash_hit.wav-858adfdfee8bc056f8f459f78af977f1.sample"]
+source_file="res://assets/thrust.wav"
+dest_files=["res://.godot/imported/thrust.wav-54266f1de821e7687cc841dc7252bcb9.sample"]
 
 [params]
 

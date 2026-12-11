@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	%Language.visible = not panel.visible and (game.phase == Game.Phase.TITLE or game.menu_open)
-	%Open.visible = not panel.visible and game.phase != Game.Phase.TITLE and not game.menu_open
+	%Open.visible = not panel.visible and game.phase != Game.Phase.TITLE and not game.menu_open and game.dying_boss == null
 
 
 func _input(event: InputEvent) -> void:
@@ -50,6 +50,7 @@ func _input(event: InputEvent) -> void:
 
 
 func open_panel() -> void:
+	if game.dying_boss != null: return
 	get_tree().paused = true
 	panel.show()
 	%Open.hide()

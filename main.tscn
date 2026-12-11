@@ -1,9 +1,11 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://watch.gd" id="1"]
 [ext_resource type="Script" path="res://watch_art.gd" id="2"]
 
 [ext_resource type="PackedScene" path="res://dev_panel.tscn" id="3"]
+
+[ext_resource type="Script" path="res://low_health_music.gd" id="4"]
 
 [node name="Slay to Survive" type="Node2D"]
 script = ExtResource("1")
@@ -13,3 +15,7 @@ texture_filter = 1
 script = ExtResource("2")
 
 [node name="DevPanel" parent="." instance=ExtResource("3")]
+
+[node name="LowHealthMusic" type="AudioStreamPlayer" parent="."]
+volume_db = -16.0
+script = ExtResource("4")

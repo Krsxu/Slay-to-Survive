@@ -15,7 +15,7 @@ for suite,case in sorted({(r['suite'],r['data']['case']) for r in rows}):
     for version in ['before','after']:
         tests = [r['data'] for r in rows if r['version']==version and r['suite']==suite and r['data']['case']==case]
         assert len(tests)==3,(suite,case,version)
-        pair[version]={k:round(statistics.median(t[k] for t in tests),4) for k in tests[0] if k!='case'}
+        pair[version]={k:round(statistics.median(t[k] for t in tests),4) for k, value in tests[0].items() if isinstance(value, (int, float))}
     metric = 'frame_median_ms' if suite=='render' else 'median_ms'
     pair['speedup']=round(pair['before'][metric]/pair['after'][metric],2)
     summary[f'{suite}/{case}']=pair
