@@ -2027,7 +2027,7 @@ func split_slime(foe: Foe) -> void:
 		if foes.size() >= FOE_CAP:
 			break
 		var at := foe.pos + Vector2.from_angle(PI * index + randf() * 0.6) * 12.0
-		var child := Foe.new(at, Kind.SLIME, maxf(1.0, foe.max_hp * 0.5), 110.0, 4)
+		var child := Foe.new(at, Kind.SLIME, maxf(1.0, foe.max_hp * 0.5), 138.0, 4)
 		child.split_able = false
 		child.xp_reward = maxi(1, roundi(foe.xp_reward * 0.3))
 		add_foe(child)
