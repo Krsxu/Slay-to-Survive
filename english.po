@@ -189,8 +189,8 @@ msgstr "Warden Orb"
 msgid "副炮"
 msgstr "Side Cannon"
 
-msgid "护身符"
-msgstr "Ward"
+msgid "余晖"
+msgstr "Afterglow"
 
 msgid "背水"
 msgstr "Last Stand"
@@ -480,8 +480,8 @@ msgstr "Your orbitals can block 1 enemy arrow per second in total."
 msgid "每秒额外发射一道激光。"
 msgstr "Fire an extra laser every second."
 
-msgid "每层抵挡一次伤害。"
-msgstr "Block one hit per floor."
+msgid "受伤后获得 2 秒护盾，冷却 8 秒。"
+msgstr "Gain a 2 s shield after taking damage. Cooldown 8 s."
 
 msgid "生命 ≤33 时，伤害加成 +40%，移速 +0.3。"
 msgstr "At 33 HP or less, damage bonus +40% and move speed +0.3."
@@ -578,3 +578,69 @@ msgstr "No upgrades selected"
 
 msgid "Tab / Esc 关闭"
 msgstr "Tab / Esc  Close"
+
+msgid "十字芒"
+msgstr "Cross Ray"
+
+msgid "命中有 25% 概率向四方各射一枚半伤弹。"
+msgstr "25% chance on hit to fire four half-damage shots in a cross."
+
+msgid "寸劲"
+msgstr "Inch Strike"
+
+msgid "近身主攻击造成双倍伤害，随距离递减，远处降至半伤。"
+msgstr "Main hits deal double damage up close, falling to half at long range."
+
+msgid "后瞳"
+msgstr "Rear Eye"
+
+msgid "每轮武器攻击向后额外发射一枚半伤弹。"
+msgstr "Fire one half-damage shot backward per weapon volley."
+
+msgid "护心鳞"
+msgstr "Heart Scale"
+
+msgid "单次受伤最多损失生命上限的 15%（向上取整）。"
+msgstr "Damage per hit is capped at 15% of max HP, rounded up."
+
+msgid "基石"
+msgstr "Bedrock"
+
+msgid "道具造成的属性降低无效。"
+msgstr "Ignore stat penalties from items."
+
+msgid "霜触"
+msgstr "Frost Touch"
+
+msgid "命中有 10% 概率冻结敌人 1.5 秒，首领免疫。"
+msgstr "Hits have a 10% chance to freeze for 1.5 s. Bosses are immune."
+
+msgid "却矢"
+msgstr "Arrow Ward"
+
+msgid "每 0.5 秒最多挡下一支来自瞄准方向的敌箭。"
+msgstr "Block one arrow from the direction you aim every 0.5 s."
+
+msgid "悬针"
+msgstr "Hover Dart"
+
+msgid "子弹悬停 0.35 秒后瞄准最近的敌人飞出。"
+msgstr "Shots hover for 0.35 s, then launch toward the nearest foe."
+
+msgid "回环"
+msgstr "Loop"
+
+msgid "子弹飞出屏幕后可从对侧返回，最多 2 次。"
+msgstr "Shots can wrap to the opposite screen edge twice."
+
+msgid "白角"
+msgstr "White Horn"
+
+msgid "每 12 秒获得 1 秒无敌，期间碰撞可伤害敌人。"
+msgstr "Gain 1 s of invulnerability every 12 s. Contact damages foes while active."
+
+msgid "环爆"
+msgstr "Ring Burst"
+
+msgid "每 6 秒向四周发射 10 枚子弹，每枚造成 80% 伤害。"
+msgstr "Fire 10 shots in a ring every 6 s. Each deals 80% damage."

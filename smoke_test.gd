@@ -91,6 +91,10 @@ func run() -> void:
 	test_floor_rewards()
 	test_level_spacing()
 	test_boss_immunity()
+	test_special_mobs()
+	test_new_items()
+	test_new_items_2()
+	test_integrated_combos()
 	test_orbit_volley()
 	test_omen_heal()
 	test_diagonal_volley()
@@ -165,9 +169,9 @@ func test_dev_panel(game: Game) -> void:
 
 
 func test_pools() -> void:
-	expect(Items.CARDS.size() == 57, "57 cards")
+	expect(Items.CARDS.size() == 68, "68 cards")
 	for i in 3:
-		expect(Items.POOLS[i].size() == [29,18,10][i], "tier inventory")
+		expect(Items.POOLS[i].size() == [34,23,11][i], "tier inventory")
 	for id: int in Items.CARDS:
 		expect(Items.tier(id) >= 0, "card appears in pool")
 		expect(Items.type_label(id) in ["武器", "强化"], "card has a type label: %d" % id)
@@ -476,6 +480,7 @@ func test_projectile_flight() -> void:
 
 func test_wave_size() -> void:
 	var game := Game.new()
+	game.variants_enabled = false
 	game.tick_spawns(1.0)
 	expect(game.foes.size() == 1 and game.foes[0].xp_reward == 5, "opening spawns one full-value leader")
 	for early_level in [2, 3]:
@@ -736,6 +741,200 @@ func test_boss_immunity() -> void:
 	expect(boss.confusion == 0.0, "boss ignores confusion")
 	expect(boss.poison > 0.0, "boss is susceptible to poison")
 	game.free()
+
+
+func test_new_items_2() -> void:
+	var rock := Game.new()
+	rock.owned[153] = true
+	var plain_rate := rock.fire_rate()
+	rock.owned[711] = true
+	expect(is_equal_approx(rock.fire_rate(), 2.73) and plain_rate < 2.0, "基石 ignores the multishot rate penalty")
+	rock.free()
+
+	var polar := Game.new()
+	polar.phase = Game.Phase.PLAY
+	polar.hp = 100
+	polar.max_hp = 100
+	polar.owned[313] = true
+	polar.hurt(10)
+	var after_hit := polar.hp
+	polar.immunity = 0.0
+	polar.hurt(10)
+	expect(after_hit == 90 and polar.hp == 90 and polar.shield_left > 0.0, "余晖 grants a shield after damage")
+	polar.free()
+
+	var horn := Game.new()
+	horn.phase = Game.Phase.PLAY
+	horn.hp = 100
+	horn.max_hp = 100
+	horn.unicorn_left = 1.0
+	horn.hurt(30)
+	expect(horn.hp == 100, "白角 blocks damage while invulnerable")
+	horn.free()
+
+	var shot := Game.new()
+	shot.phase = Game.Phase.PLAY
+	shot.owned[714] = true
+	var hovering := shot.bullet(Vector2.ZERO, Vector2.RIGHT, 5, 0)
+	expect(is_equal_approx(hovering.hang, 0.35), "悬针 makes shots hover")
+	shot.free()
+
+	var wrap := Game.new()
+	wrap.phase = Game.Phase.PLAY
+	wrap.player = Vector2.ZERO
+	wrap.owned[715] = true
+	var looping := Game.Shot.new(Vector2(330, 0), Vector2(200, 0), 5)
+	wrap.shots.append(looping)
+	wrap.tick_shots(FRAME)
+	expect(looping.wraps == 1 and looping.pos.x < 0.0, "回环 wraps shots around the screen")
+	wrap.free()
+
+	var trinity := Game.new()
+	trinity.phase = Game.Phase.PLAY
+	trinity.player = Vector2.ZERO
+	trinity.aim = Vector2.RIGHT
+	trinity.owned[713] = true
+	var arrow := Game.Shot.new(Vector2(80, 0), Vector2(-142, 0), 17)
+	arrow.hostile = true
+	arrow.life = 3.0
+	trinity.shots.append(arrow)
+	trinity.tick_shots(FRAME)
+	expect(arrow.life <= 0.0, "却矢 blocks arrows from the front")
+	trinity.free()
+
+	var burst := Game.new()
+	burst.phase = Game.Phase.PLAY
+	burst.player = Vector2.ZERO
+	burst.owned[717] = true
+	burst.tammy_cd = 0.0
+	burst.add_foe(Game.Foe.new(Vector2(100, 0), Game.Kind.MELEE, 50, 40, 6))
+	burst.step(FRAME, Vector2.ZERO)
+	expect(burst.shots.size() >= 10, "环爆 fires a ten-shot ring")
+	burst.free()
+
+	var frost := Game.new()
+	frost.phase = Game.Phase.PLAY
+	frost.player = Vector2.ZERO
+	frost.owned[712] = true
+	var target := Game.Foe.new(Vector2(40, 0), Game.Kind.MELEE, 1.0e9, 40, 6)
+	frost.add_foe(target)
+	for i in 100:
+		frost.strike(target, 1, 0)
+	expect(target.frozen > 0.0, "霜触 can freeze on hit")
+	frost.free()
+
+
+func test_new_items() -> void:
+	var game := Game.new()
+	game.phase = Game.Phase.PLAY
+	game.stage = 1
+	game.player = Vector2.ZERO
+	game.owned[702] = true
+	var near := Game.Foe.new(Vector2(40, 0), Game.Kind.MELEE, 1000, 50, 6)
+	game.add_foe(near)
+	game.strike(near, 10, 0)
+	var near_loss := 1000.0 - near.hp
+	var far := Game.Foe.new(Vector2(260, 0), Game.Kind.MELEE, 1000, 50, 6)
+	game.add_foe(far)
+	game.strike(far, 10, 0)
+	var far_loss := 1000.0 - far.hp
+	expect(near_loss == 20.0 and far_loss == 5.0, "寸劲 raises close damage and halves distant damage")
+
+	game.owned[703] = true
+	game.weapon_cooldowns[0] = 0.0
+	game.aim = Vector2.RIGHT
+	game.shots.clear()
+	game.tick_weapon(0, near)
+	expect(game.shots.size() >= 2 and game.shots.any(func(shot): return shot.vel.x < 0.0), "后瞳 adds a backward shot")
+
+	var capped := Game.new()
+	capped.phase = Game.Phase.PLAY
+	capped.hp = 100
+	capped.max_hp = 100
+	capped.owned[704] = true
+	capped.hurt(60)
+	expect(capped.hp == 85, "护心鳞 caps one hit at 15% of max HP")
+	capped.free()
+
+	var cross := Game.new()
+	cross.phase = Game.Phase.PLAY
+	cross.stage = 1
+	cross.player = Vector2.ZERO
+	cross.owned[701] = true
+	var dummy := Game.Foe.new(Vector2(40, 0), Game.Kind.MELEE, 1.0e9, 50, 6)
+	cross.add_foe(dummy)
+	for i in 200:
+		cross.strike(dummy, 1, 0)
+	expect(cross.shots.size() > 0, "十字芒 fires cross shots on hit")
+	cross.free()
+	game.free()
+
+
+func test_integrated_combos() -> void:
+	var game := Game.new()
+	for id in [114, 2, 703]: game.grant(id)
+	var foe := Game.Foe.new(Vector2(70, 0), Game.Kind.MELEE, 1000, 0, 6)
+	game.add_foe(foe)
+	game.tick_weapon(114, foe)
+	expect(game.thrust_directions.size() == 3 and game.shots.size() == 1 and game.shots[0].vel.x < 0 and game.shots[0].shard, "triple thrust emits exactly one derived rear shot")
+	game.free()
+
+	game = Game.new()
+	for id in [579, 2, 701]: game.grant(id)
+	foe = Game.Foe.new(Vector2(40, 0), Game.Kind.MELEE, 10000, 0, 6)
+	game.add_foe(foe)
+	game.tick_weapon(579, foe)
+	var waves := game.shots.filter(func(shot): return not shot.shard)
+	var count := game.shots.size()
+	expect(waves.size() == 3 and count in [3, 7], "three slashes share one chance to fire the cross")
+	for wave in waves:
+		for repeat in 20: game.strike(foe, 1, 579, wave)
+	expect(game.shots.size() == count, "sword waves cannot roll Cross Ray again on the same target")
+	game.free()
+
+	for kind: Game.Kind in [Game.Kind.SLIME, Game.Kind.IMP]:
+		game = Game.new()
+		game.grant(331)
+		game.add_foe(Game.Foe.new(Vector2(20, 0), kind, 2, 0, 6))
+		advance_cooker(game, 1)
+		expect(game.kills == 1, "cooker awards one kill on a special monster")
+		if kind == Game.Kind.SLIME:
+			expect(game.foes.size() == 2 and not game.foes[0].split_able, "burn splits a slime into two children")
+		else:
+			expect(game.foes.is_empty() and game.hp == 92, "burn triggers imp death blast")
+		game.free()
+
+
+func test_special_mobs() -> void:
+	var game := Game.new()
+	game.phase = Game.Phase.PLAY
+	game.stage = 1
+	game.player = Vector2.ZERO
+	var slime := Game.Foe.new(Vector2(60, 0), Game.Kind.SLIME, 6, 40, 6)
+	game.add_foe(slime)
+	game.hit(slime, 99)
+	var kids := 0
+	for foe in game.foes:
+		if foe.kind == Game.Kind.SLIME and not foe.split_able:
+			kids += 1
+	expect(kids == 2, "slime splits into two on death")
+	game.hp = 100
+	game.immunity = 0
+	var imp := Game.Foe.new(Vector2(12, 0), Game.Kind.IMP, 8, 50, 6)
+	game.add_foe(imp)
+	game.hit(imp, 99)
+	expect(game.hp < 100, "imp explodes when it dies")
+	game.free()
+
+	var eyed := Game.new()
+	eyed.phase = Game.Phase.PLAY
+	eyed.stage = 1
+	eyed.player = Vector2.ZERO
+	eyed.add_foe(Game.Foe.new(Vector2(200, 0), Game.Kind.EYE, 10, 44, 6))
+	for i in 400:
+		eyed.tick_foes(FRAME)
+	expect(eyed.hp < 100, "floating eye's telegraphed beam hits the player")
+	eyed.free()
 
 
 func test_orbit_volley() -> void:

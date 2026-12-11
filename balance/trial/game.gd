@@ -27,7 +27,7 @@ func tick_blood_burst() -> void:
 	if burst_left == 0: burst_directions.clear()
 
 func hurt(amount: int) -> void:
-	var effective := phase == Phase.PLAY and immunity <= 0 and not mantle
+	var effective := phase == Phase.PLAY and immunity <= 0 and shield_left <= 0 and unicorn_left <= 0
 	var before := hp
 	super.hurt(amount)
 	if effective:
