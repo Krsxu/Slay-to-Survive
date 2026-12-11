@@ -25,16 +25,6 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 13
 text = "中文 / English"
 
-[node name="Open" type="Button" parent="."]
-unique_name_in_owner = true
-offset_left = 533.0
-offset_top = 352.0
-offset_right = 632.0
-offset_bottom = 377.0
-focus_mode = 0
-text = "开发模式  F2"
-flat = true
-
 [node name="Panel" type="ColorRect" parent="."]
 unique_name_in_owner = true
 visible = false

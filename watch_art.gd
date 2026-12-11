@@ -86,8 +86,8 @@ func _draw() -> void:
 		draw_title()
 		return
 	camera = (game.player - Game.HERO_SCREEN).round()
-	if game.dying_boss != null:
-		var focus := smoothstep(0.0, Game.FINAL_HIT_TIME, game.boss_death_time)
+	if game.phase == Game.Phase.BOSS_DEATH:
+		var focus := smoothstep(0.0, game.boss_slow_time(), game.boss_death_time)
 		var boss_center := game.dying_boss.pos + Vector2(0, -48)
 		camera = camera.lerp(boss_center - VIEW * 0.5, focus).round()
 	draw_floor()
@@ -156,8 +156,8 @@ func _draw() -> void:
 		var direction := game.player.direction_to(game.boss.pos)
 		var distance := minf(296.0 / maxf(absf(direction.x), 0.001), 120.0 / maxf(absf(direction.y), 0.001))
 		icon(8, Game.HERO_SCREEN + direction * distance, 21.0, GOLD, direction.angle() + PI / 2.0)
-	if game.dying_boss != null:
-		draw_warden_death()
+	if game.phase == Game.Phase.BOSS_DEATH:
+		draw_boss_death()
 	elif game.phase != Game.Phase.PLAY:
 		draw_overlay()
 	elif game.menu_open:
@@ -167,16 +167,19 @@ func _draw() -> void:
 		draw_hud()
 
 
-func draw_warden_death() -> void:
+func draw_boss_death() -> void:
 	var time := game.boss_death_time
-	var focus := smoothstep(0.0, Game.FINAL_HIT_TIME, time)
+	var focus := smoothstep(0.0, game.boss_slow_time(), time)
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.035, 0.025, 0.10, 0.26 * focus))
-	var progress := clampf((time - Game.FINAL_HIT_TIME) / Game.WARDEN_BURST_TIME, 0.0, 1.0)
+	var progress := clampf((time - game.boss_slow_time()) / game.boss_burst_time(), 0.0, 1.0)
 	if progress < 0.35:
 		draw_foe(game.dying_boss)
-	if time >= Game.FINAL_HIT_TIME:
+	if time >= game.boss_slow_time():
 		var center := game.dying_boss.pos - camera + Vector2(0, -66)
-		animate(WARDEN_BURST, Vector2(208, 150), 22, progress, center, Vector2(260, 188))
+		if game.stage == 1:
+			animate(SLAM, Vector2(288, 208), 39, progress, center, Vector2(240, 173), GOLD)
+		else:
+			animate(WARDEN_BURST, Vector2(208, 150), 22, progress, center, Vector2(260, 188))
 
 
 func draw_title() -> void:
@@ -300,7 +303,7 @@ func draw_foe(foe: Game.Foe) -> void:
 	var shadow_size := Vector2.ONE * foe.body * (1.5 if foe.kind == Game.Kind.BOSS else 2.3)
 	var collapse := 0.0
 	if foe == game.dying_boss:
-		collapse = smoothstep(Game.FINAL_HIT_TIME, Game.FINAL_HIT_TIME + Game.WARDEN_BURST_TIME * 0.35, game.boss_death_time)
+		collapse = smoothstep(game.boss_slow_time(), game.boss_slow_time() + game.boss_burst_time() * 0.35, game.boss_death_time)
 		shadow_size *= 1.0 - collapse
 		tint = PAPER.lerp(Color("#c4a3ff"), collapse)
 		tint.a = 1.0 - collapse
@@ -650,11 +653,7 @@ func draw_overlay() -> void:
 	text(Vector2(320, 132), tr("通关") if won else tr("阵亡"), 29, GOLD if won else PAPER, true)
 	var seconds := floori(game.elapsed)
 	var minute := floori(seconds / 60.0)
-	var summary: String
-	if won:
-		summary = tr("存活 %02d:%02d    ·    击退 %d") % [minute, seconds % 60, game.kills]
-	else:
-		summary = tr("存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d") % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
+	var summary := tr("存活 %02d:%02d    ·    击退 %d") % [minute, seconds % 60, game.kills]
 	text(Vector2(320, 201), summary, 13, GRAY, true)
 	var button: Rect2 = game.restart_rect()
 	var hover := button.has_point(get_viewport().get_mouse_position())

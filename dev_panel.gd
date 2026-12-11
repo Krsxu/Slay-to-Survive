@@ -18,7 +18,6 @@ func _ready() -> void:
 		category.add_item(label)
 	%Language.pressed.connect(game.switch_language)
 	%Language.visible = game.phase == Game.Phase.TITLE
-	%Open.pressed.connect(open_panel)
 	%Resume.pressed.connect(close_panel)
 	search.text_changed.connect(func(_query): refresh_catalog())
 	category.item_selected.connect(func(_index): refresh_catalog())
@@ -38,7 +37,6 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	%Language.visible = not panel.visible and (game.phase == Game.Phase.TITLE or game.menu_open)
-	%Open.visible = not panel.visible and game.phase != Game.Phase.TITLE and not game.menu_open and game.dying_boss == null
 
 
 func _input(event: InputEvent) -> void:
@@ -53,14 +51,12 @@ func open_panel() -> void:
 	if game.dying_boss != null: return
 	get_tree().paused = true
 	panel.show()
-	%Open.hide()
 	refresh_catalog()
 	search.grab_focus()
 
 
 func close_panel() -> void:
 	panel.hide()
-	%Open.show()
 	get_tree().paused = false
 
 

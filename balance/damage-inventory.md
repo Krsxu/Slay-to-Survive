@@ -1,159 +1,145 @@
-# 当前伤害规则清单
+# Damage Rules
 
-核对日期：2026-12-09。依据 watch.gd 与 items.gd 的当前工作区；已应用统一攻击轮次规则；balance/trial 中保留的是旧版试验，不代表当前正式机制。
+## 1. Direct damage
 
-## 1. 单次直接伤害
+`Attack × weapon coefficient × max(0.1, 1 + sum of applicable damage bonuses) × critical multiplier × target vulnerability`
 
-常规攻击：`攻击力 × 武器固有系数 × max(0.1, 1 + 适用增伤之和) × 主攻击暴击 × 目标易伤`。
-固定伤害特效有独立规则，不能统一代入这个公式。
+Fixed-damage effects use their own values.
 
-### 攻击力：加法，初始 3.5，下限 0.1
+### Base attack
 
-| 来源 | 实际规则 |
-|---|---|
-| 碎岩印、沉石菇、至臻 | 各 +1 |
-| 环光石 | +0.2 |
-| 轻身菇 | −0.4 |
-| 愈战 | 每次实际受伤 +0.5，本局最多 +6 |
-| 残血 | 每缺少完整 17 HP，+0.4 |
-| 轰山 | 仅轰山攻击的攻击力额外 +40 |
+Base attack starts at 3.5 and has a minimum of 0.1. Add the following modifiers together.
 
-### 增伤：同区相加
+| Source | Attack modifier |
+| --- | --- |
+| Stone Seal, Stonecap, Ascendance | +1 each |
+| Halo Stone | +0.2 |
+| Feathercap | −0.4 |
+| Battle Scars | +0.5 each time you take damage, up to +6 per run |
+| Blood Debt | +0.4 for every full 17 HP missing |
+| Blast Shot | +40 for this weapon only |
 
-| 来源 | 实际规则 |
-|---|---|
-| 凶兆、沃土 | 各 +30% |
-| 至臻 | +60% |
-| 巨力 | +70% |
-| 背水 | HP ≤33 时 +40% |
-| 连击 | 同轮对同敌首次主攻击命中 +5%，最多 +50%，受伤清零 |
+### Additive damage bonuses
 
-例：凶兆与沃土合计 ×1.6。连击只统计主攻击首中，后续同轮多段、派生攻击和附加伤害不增加计数。
+| Source | Bonus |
+| --- | --- |
+| Dark Omen, Rich Soil | +30% each |
+| Ascendance | +60% |
+| Titan Grip | +70% |
+| Last Stand | +40% at or below 30% of max HP |
+| Combo | +5% for the first primary hit on each target per volley, up to +50%. Taking damage resets the bonus. |
 
-### 代价、暴击和易伤
+Dark Omen and Rich Soil together give a 1.6× multiplier. Repeated hits on the same target during a volley, secondary attacks, and bonus damage do not build Combo.
 
-| 来源 | 实际规则 |
-|---|---|
-| 骤雨 | 同区增伤 −50 个百分点，射速 ×2；不再取消血线蓄力 |
-| 双生瞳 | 多发 +1，以射速 ×0.8 为代价；不降低单次伤害 |
-| 破甲 | 每轮主攻击对每个目标 15% 概率，直接伤害 ×2；整轮共享该目标的结果 |
-| 猎印 | 同轮主攻击首中后挂 3 秒标记；已标记目标承受伤害 ×1.2，所有 hit 伤害均适用 |
+### Trade-offs, critical hits, and vulnerability
 
-猎印第一次直接命中先伤害后挂标，因此该次直接伤害不受新标记加成；同次攻击之后结算的附加效果可能享受新标记。已有标记时不受这个先后顺序限制。
+| Source | Rule |
+| --- | --- |
+| Downpour | Doubles attack speed and subtracts 50 percentage points from the damage bonus. Blood Beam still has to charge. |
+| Twin Eyes | Adds one shot direction and multiplies attack speed by 0.8. Damage per shot stays the same. |
+| Sunder | A primary attack has a 15% chance to deal double direct damage. Roll once per target and use the result throughout the volley. |
+| Hunter's Mark | The first primary hit marks its target for 3 seconds. A marked target takes 1.2× damage from all hits. |
 
-### 武器与协同系数
+The first hit deals damage before applying Hunter's Mark. Effects that resolve later in the same attack can benefit from the new mark. If the target was already marked, the first hit also gets the bonus.
 
-| 来源 | 实际规则 |
-|---|---|
-| 手枪、血线、副炮 | 基础系数 ×1 |
-| 贯日 | ×0.6 |
-| 蓄势 | ×3.5 |
-| 断岳 | 每段 ×3.25 |
-| 剑罡 | 近身挥砍 ×2；远程剑气 ×1 |
-| 浮石 / 守灵 / 缚带 / 祭刃 / 双星 | 分别 ×6/3.5、×2/3.5、×4/3.5、×8/3.5、×5/3.5 |
-| 日轮 | 随光环寿命推进，接触伤害系数约从 ×0.75 增至 ×1.5 |
-| 穿云箭 | 贯日、血线、日轮和环绕物同区增伤 +15% |
-| 回风镖 | 断岳、剑罡和环绕物同区增伤 +10%；回程每轮对每目标最多一次半伤 |
-| 血线 + 贯日 | 血线同区增伤 +30% |
-| 血线 + 蓄势 | 血线同区增伤 +30% |
-| 日轮 + 血线 | 日轮同区增伤 +30% |
+### Weapon coefficients and synergies
 
-武器槽合计最多两把。换下起始手枪后，可以组合血线与贯日，或血线与蓄势。
+| Source | Rule |
+| --- | --- |
+| Pistol, Blood Beam, Side Cannon | 1× base coefficient |
+| Sunbeam | 0.6× |
+| Power Shot | 3.5× |
+| Cleave | 3.25× per hit |
+| Windblade | 2× for the slash, 1× for the blade wave |
+| Orbit Stone, Warden Orb, Binding Orb, Ritual Dagger, Twin Stars | Base coefficients of 6/3.5, 2/3.5, 4/3.5, 8/3.5, and 5/3.5, respectively |
+| Sun Ring | Contact damage grows from about 0.75× to 1.5× over the ring's lifetime. |
+| Piercing Arrow | +15% additive damage for Sunbeam, Blood Beam, Sun Ring, and orbiting weapons. |
+| Boomerang | +10% additive damage for Cleave, Windblade, and orbiting weapons. Return hits deal half damage, once per target per volley. |
+| Blood Beam with Sunbeam | +30% additive damage for Blood Beam. |
+| Blood Beam with Power Shot | +30% additive damage for Blood Beam. |
+| Sun Ring with Blood Beam | +30% additive damage for Sun Ring. |
 
-## 2. 额外伤害与命中特效
+You can equip two weapons, and you can replace the starting pistol.
 
-下表 P 为本轮发射时计算的攻击伤害（穿透弹沿途衰减、日轮随寿命变化），已经包含适用的属性与武器系数，但尚未乘暴击、断首即死及目标易伤。比例附伤使用 P，各自命中的目标再结算易伤。
+## 2. Bonus damage and on-hit effects
 
-| 效果 | 当前规则 |
-|---|---|
-| 蚀骨尘 | 主攻击首中 35% 概率挂毒，2 秒内基础共 3 点伤害；再次触发刷新时间 |
-| 天罚 | 主攻击首中 10% 概率追加固定 3.5 伤害 |
-| 爆裂芯 | 主攻击首中 20% 概率，半径 28 范围伤害 1.5P，包含存活的原目标 |
-| 粘雷 | 主攻击首中 20% 概率附着，0.55 秒后半径 28 爆炸，伤害 1.5P |
-| 余烬 | 主攻击首中 15% 概率留下 2 秒火焰，半径 20，每次结算 0.4P，间隔 0.4 秒；所有重叠火区对同敌共享间隔，伤害取当时最高值 |
-| 雷链 | 主攻击首中后再跳最多两个不同敌人，每跳搜索距离 85，伤害 P，排除原目标和已跳目标；同轮雷链对同敌最多一次 |
-| 断首 | 每次主攻击首中 15% 概率秒杀非 Boss，精英也适用 |
-| 巨力 | 直接命中击杀后的溢出伤害转给最近敌人；转移伤害再经过接收目标易伤；同轮对同一接收者最多一次 |
-| 副炮 | 每秒额外一道激光，使用公共攻击伤害，正常触发命中特效，不占武器槽 |
-| 高压锅 | 半径 64，敌人身体触圈每满 1 秒叠 1 层，每层每秒造成玩家生命上限 2% 的伤害。每次叠层重置 2 秒余烧，同一时刻只结算一次。 |
-| 轰山爆炸弹 | 直接命中后，对周围其他敌人追加等于弹体伤害的范围伤害，原目标只受直接命中伤害 |
-| 轰山 + 贯日或断岳 | 贯日或断岳命中额外触发固定 1.5 范围伤害 |
-| 断岳 + 血线 | 视野内有敌人时，按断岳的攻击间隔射出三颗 ×0.5 的碎片；碎片独立计时，突刺在目标进入可刺距离时起手 |
+In the tables below, **P** is the attack's damage at release, including its weapon coefficient and applicable stat bonuses. Piercing shots lose power as they travel through enemies, and Sun Ring changes power over its lifetime. Critical hits, Execution, and target vulnerability are applied separately. Each target's vulnerability applies to the bonus damage it receives.
 
-毒、天罚、高压锅和固定 1.5 协同爆炸不继承普通攻击的属性乘区，仍受目标易伤影响。比例附伤不继承暴击和断首产生的额外伤害。
+A **first hit** is the first primary hit on a given target in one volley.
 
-## 3. 分裂与溅射
+| Effect | Rule |
+| --- | --- |
+| Venom Dust | First hit has a 35% chance to poison for 3 base damage over 2 seconds. Reapplying poison refreshes its duration. |
+| Smite | First hit has a 10% chance to deal 3.5 extra damage. |
+| Blast Core | First hit has a 20% chance to deal 1.5P within a 28-pixel radius. The original target is included if it survived. |
+| Sticky Bomb | First hit has a 20% chance to plant a bomb. After 0.55 seconds it deals 1.5P within a 28-pixel radius. |
+| Embers | First hit has a 15% chance to leave a fire patch for 2 seconds. It deals 0.4P every 0.4 seconds within a 20-pixel radius. Overlapping patches share a timer per target, and only the strongest patch deals damage on each tick. |
+| Chain Lightning | After the first hit, lightning jumps to up to two other enemies. Each jump searches within 85 pixels and deals P. It skips the original target and previous targets. Chain damage can hit each enemy once per volley. |
+| Execution | First hit has a 15% chance to kill a regular or elite enemy instantly. Bosses are immune. |
+| Titan Grip | A direct kill transfers excess damage to the nearest enemy. The recipient's vulnerability applies. Each recipient can take overflow damage once per volley. |
+| Side Cannon | Fires an extra laser every second using normal attack damage and on-hit effects. It uses no weapon slot. |
+| Pressure Cooker | An enemy touching the 64-pixel aura gains one burn stack per full second inside. Each stack deals 2% of your maximum HP per second. A new stack refreshes the 2-second burn on all stacks. The burn ticks once at each scheduled time. |
+| Blast Shot | On a direct hit, nearby enemies take splash damage equal to the projectile's damage. The original target takes the direct hit only. |
+| Blast Shot with Sunbeam or Cleave | Sunbeam or Cleave hits also deal 1.5 fixed area damage. |
+| Cleave with Blood Beam | While an enemy is on screen, fire three half-damage shards at Cleave's attack interval. The shards have their own timer. The thrust waits for an enemy to enter its reach. |
 
-| 类型 | 崩解 | 碎星 | 两者同时持有 |
-|---|---|---|---|
-| 普通弹体分裂 | 2 片 | 3 片 | 最多 4 片 |
-| 每片伤害 | 0.5P | 0.5P | 0.5P |
-| 激光、日轮、副炮、近战溅射 | 0.5P | 1.0P | 1.5P |
+Poison, Smite, Pressure Cooker, and the fixed 1.5-damage explosion use their own damage values. Target vulnerability still applies. Percentage-based bonus damage uses P before critical hits or Execution.
 
-- 同轮主攻击对同敌只在首次命中判定分裂；单颗普通母弹最多分裂一次。碎片永久排除原目标，回程也不解除排除。
-- 碎片不暴击、不即死、不上状态、不积累连击、不产生溢出，也不触发任何新命中特效。派生攻击击杀仍正常给予经验、触发凶兆回血和凝霜。
-- 溅射半径 24。贯日、血线、日轮、副炮、断岳、剑罡一律排除溅射的直接触发者；同轮同种附伤对同敌最多一次。
-- 血线每束、每段保留直接伤害；但九段和多束共享暴击、命中特效与附伤去重记录。日轮整轮生成的多个光环也共享记录。
-- 环绕物每个有效接触算一轮独立主攻击；分裂时产生碎片。
+## 3. Shards and splash
 
-## 4. 攻击次数、射速和弹道
+| Effect | Shatter | Starburst | Both |
+| --- | ---: | ---: | ---: |
+| Shards per regular projectile | 2 | 3 | Up to 4 |
+| Damage per shard | 0.5P | 0.5P | 0.5P |
+| Splash from lasers, Sun Ring, Side Cannon, or melee | 0.5P | 1.0P | 1.5P |
 
-这些不属于单次伤害乘区，但能放大每秒伤害和触发次数。
+- Only the first primary hit on a target can trigger a split in a volley. Each regular parent projectile can split once. Its shards always skip the original target, including on return.
+- Shards cannot crit, execute, apply status effects, build Combo, transfer overflow damage, or trigger more on-hit effects. Their kills still grant experience and can trigger Dark Omen and Frostfall.
+- Splash has a 24-pixel radius. Sunbeam, Blood Beam, Sun Ring, Side Cannon, Cleave, and Windblade all exclude the target that triggered it. Each type of bonus damage can hit a target once per volley.
+- Each Blood Beam ray deals direct damage on each of its nine pulses. All rays and pulses share critical rolls, on-hit rolls, and bonus-hit records. Rings from the same Sun Ring volley also share records.
+- Each valid contact by an orbiting weapon counts as a separate primary attack and can produce shards.
 
-| 来源 | 当前规则 |
-|---|---|
-| 双生瞳 / 斜瞳 / 三目 / 四目 | 分别 +1 / +1 / +2 / +3 发；加法叠加，齐备共 8 发 |
-| 多发与近战 | 一次起手向多个方向同时突刺或挥斩，各方向独立判定；剑罡沿每道斩弧各发一道剑气 |
-| 多发与环绕 | 环绕实体数固定，双星为两个；有效接触时在轨道上等角分布的多个方向同时打击，每个落点单独检测敌人 |
-| 多发与单目标 | 优先分配不同目标；额外弹道固定偏转 ±12°、±24°…，不按体型收拢；允许直接伤害重叠 |
-| 回风镖与激光 | 去程命中的存活目标可再受一次 50% P 的派生伤害；同轮所有光束和九段共享回程命中记录，不暴击、不触发特效 |
-| 回风镖与弹体 | 到视野边缘后返向玩家、伤害减半并清空去程命中记录；同轮对同敌最多一次回程伤害，穿透衰减不会重置 |
-| 回风镖与日轮 | 寿命过半后返向玩家；回程半伤、整轮同敌最多一次，无命中特效 |
-| 穿云箭与弹体 | 穿透后弹体伤害每次 ×0.85；爆炸弹仍在首个命中后消失 |
-| 弹石与激光 | 最多再折向一个目标，已有命中记录避免同条光路重复命中 |
-| 弹石与弹体 / 日轮 | 弹体可弹墙一次；日轮可转向另一目标一次 |
-| 血线 | 始终蓄力后九段锁向；骤雨仅缩短蓄力，不改变连射间隔与锁向 |
+## 4. Attack speed, shot count, and trajectories
 
-射速属性：`clamp(2.73 + 加法射速, 0.5, 5) × 骤雨2 × 双生瞳0.8 × 三目0.51 × 四目0.42 × 巨力0.6`，最后上限 120。各倍率仅持有对应卡时生效。
+| Source | Rule |
+| --- | --- |
+| Twin Eyes, Crooked Eye, Third Eye, Fourth Eye | Add 1, 1, 2, and 3 shot directions, respectively. With all four, a volley has eight directions. |
+| Multishot with melee | One attack thrusts or slashes in several directions at once. Each direction checks hits separately. Windblade sends a blade wave along each slash. |
+| Multishot with orbiting weapons | The number of visible orbiters stays fixed (two for Twin Stars). On contact, strikes land simultaneously at evenly spaced points around the orbit. Each point checks for enemies separately. |
+| Multishot against one target | Shots prefer distinct targets. Extra shots spread at fixed offsets of ±12°, ±24°, and so on, regardless of target size. Direct hits can overlap. |
+| Boomerang with lasers | A surviving target hit on the outward pass can take one return hit for 0.5P. All rays and pulses share the return-hit record. Return hits cannot crit or trigger on-hit effects. |
+| Boomerang with projectiles | At the screen edge, the projectile turns toward the player, halves its damage, and clears its outward hit list. It can hit each target once on return. Damage lost to piercing stays lost. |
+| Boomerang with Sun Ring | The ring turns toward the player halfway through its lifetime. It deals half damage on return, once per target per volley, with no on-hit effects. |
+| Piercing Arrow with projectiles | Each pierce multiplies the projectile's remaining damage by 0.85. Explosive shots still disappear on first impact. |
+| Ricochet Stone with lasers | A laser can refract toward one additional target. The beam path skips targets it has already hit. |
+| Ricochet Stone with projectiles or Sun Ring | A projectile can bounce off a wall once. Sun Ring can redirect toward another target once. |
+| Blood Beam | Charges, locks its aim, then fires nine pulses. Downpour shortens the charge. Aim and pulse spacing stay fixed. |
 
-加法射速：疾风符 +0.7、轻身菇 +1.7、环光石 / 逐浪 / 沃土各 +0.5。
-射速用于缩短射击间隔或蓄力；蓄力缩放下限 0.25、上限 3。普通血线九段之间仍是固定 0.6/9 秒；副炮固定每秒一次；环绕物对每目标每个环绕实体的接触间隔固定 0.5 秒，射速另影响转速。
+Start with `clamp(2.73 + flat attack speed bonuses, 0.5, 5)`. Wind Charm adds 0.7 and Feathercap adds 1.7. Halo Stone, Tidecaller, and Rich Soil each add 0.5.
 
-## 5. 状态与击杀效果
+Then multiply by each equipped modifier: Downpour ×2, Twin Eyes ×0.8, Third Eye ×0.51, Fourth Eye ×0.42, and Titan Grip ×0.6. Final attack speed is capped at 120.
 
-| 来源 | 当前规则 |
-|---|---|
-| 滞足泥 | 主攻击首中 35% 概率减速 50%，3 秒 |
-| 乱心钉 | 主攻击首中 25% 概率混乱，2 秒 |
-| 惑目纱 | 主攻击首中 20% 概率魅惑，2 秒；被魅惑敌人接触攻击其他敌人，每 0.5 秒基础 3.5 伤害 |
-| 惊惶香 | 主攻击首中 20% 概率恐惧，2 秒 |
-| 凝霜 | 击杀后冻结距离 40 内其他非 Boss，2 秒 |
-| 缚带 | 接触附带减速，0.8 秒 |
-| 逐浪 | 主攻击首中推动存活目标 4 像素 |
-| 凶兆 | 击杀 25% 概率回血 5 |
+Attack speed shortens firing intervals and charge times. Charge time scales between 0.25× and 3× its base value. Blood Beam pulses remain 0.6/9 seconds apart, and Side Cannon fires once per second. Each orbiter can deal contact damage to a given target every 0.5 seconds. Attack speed affects how fast it orbits.
 
-Boss 免疫上述减速、混乱、魅惑、恐惧和冻结；代码没有对逐浪的推动作同样豁免。
+## 5. Status and kill effects
 
-## 6. 当前触发边界
+| Source | Rule |
+| --- | --- |
+| Tar | First hit has a 35% chance to slow the target by 50% for 3 seconds. |
+| Mind Spike | First hit has a 25% chance to confuse the target for 2 seconds. |
+| Charm Veil | First hit has a 20% chance to charm the target for 2 seconds. A charmed enemy deals 3.5 base contact damage to other enemies every 0.5 seconds. |
+| Dread Incense | First hit has a 20% chance to frighten the target for 2 seconds. |
+| Frostfall | A kill freezes other non-boss enemies within 40 pixels for 2 seconds. |
+| Binding Orb | Contact slows the target for 0.8 seconds. |
+| Tidecaller | First hit pushes a surviving target back 4 pixels. |
+| Dark Omen | Each kill has a 25% chance to restore 5 HP. |
 
-- `Attack` 随一轮攻击创建，记录每目标暴击结果、首中判定和各类附伤已命中名单；弹体、血线九段、日轮及延迟炸弹持有同一个记录。不同武器与不同轮次独立。
-- `strike()` 处理主攻击，派生弹体在入口只结算伤害即返回。激光与光环回程直接走 `hit()`。
-- `additional_hit()` / `additional_area()` 按效果和目标去重后进入 `hit()`；附伤不进入 `strike()`。
-- `hit()` 统一结算目标易伤、扣血、击杀与经验。敌人死亡时立即移除，后续伤害不能重复触发击杀。
-- 当前击杀效果只有回血和冻结，不产生新攻击；附伤、回血、冻结均不会反向发出主攻击事件，因此不存在卡牌触发环。以后新增“治疗产生攻击”等卡牌必须延续同一链的记录并禁止自我重入，当前没有为尚不存在的效果引入事件框架。
+Bosses are immune to slow, confusion, charm, fear, and freeze. Tidecaller's push still applies.
 
-## 7. 本次参数迁移
+## 6. How hits are tracked
 
-| 卡牌 | 旧版 | 当前 |
-|---|---|---|
-| 凶兆、沃土 | 增伤各 +50% | 各 +30% |
-| 至臻 | 增伤 +130% | +60%；攻击力 +1 与 HP +33 保留 |
-| 巨力 | 增伤 +100%、射速 ×0.42 | 增伤 +70%、射速 ×0.6 |
-| 背水 | 低血增伤 +50% | +40% |
-| 连击 | 每次命中 +10%、上限 +100% | 每轮每目标首中 +5%、上限 +50% |
-| 骤雨 | 射速 ×5.5、最终伤害 ×0.2 | 射速 ×2、同区增伤 −50% |
-| 双生瞳 | 最终伤害 ×0.8 | 射速 ×0.8 |
-| 破甲 | 暴击 ×3.2 | ×2，概率仍为 15% |
-| 武器伤害协同 | 独立 ×1.5 | 同区增伤 +30% |
-
-EXP、每层升级次数、刷怪与怪物血量均未因本次迁移改变。测试结果见 [迁移对照](migration/README.md)。
+- Each volley creates an `Attack` record. It tracks critical rolls, first hits, and targets already hit by each bonus effect. Projectiles, Blood Beam pulses, Sun Ring, and delayed bombs from one volley share that record. Different weapons and volleys use separate records.
+- `strike()` resolves primary attacks. Secondary projectiles deal their damage and return immediately. Returning lasers and rings call `hit()` directly.
+- `additional_hit()` and `additional_area()` check each effect's target list before calling `hit()`. Bonus damage bypasses `strike()`.
+- `hit()` applies vulnerability and HP loss, resolves kills, and awards experience. It removes a defeated enemy immediately, so a later hit cannot claim the same kill.
+- Kill effects restore HP or freeze nearby enemies. Neither those effects nor bonus damage starts a new primary attack, so they cannot create a trigger loop.

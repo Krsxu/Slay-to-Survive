@@ -18,7 +18,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if game.phase == Game.Phase.VICTORY:
+	if game.phase in [Game.Phase.BOSS_DEATH, Game.Phase.VICTORY]:
 		if low_health and not playing: play()
 		return
 	var in_run := game.phase in [Game.Phase.PLAY, Game.Phase.LEVEL, Game.Phase.REWARD]

@@ -1,14 +1,11 @@
 extends Node2D
 
 const Items = preload("res://items.gd")
-enum Phase { PLAY, LEVEL, REWARD, VICTORY, DEFEAT, TITLE }
+enum Phase { PLAY, LEVEL, REWARD, VICTORY, DEFEAT, TITLE, BOSS_DEATH }
 enum Kind { MELEE, ARCHER, ELITE, BOSS, MINION, SLIME, IMP, EYE }
 const BOW_DRAW_TIME := 0.36
 const DASH_TIME := 0.17
 const DASH_COOLDOWN := 1.5
-const FINAL_HIT_TIME := 0.55
-const FINAL_HIT_SPEED := 0.18
-const WARDEN_BURST_TIME := 1.2
 const HERO_SCREEN := Vector2(320, 204)
 const SCREEN := Vector2(640, 384)
 const CRIT_MULTIPLIER := 2.0
@@ -321,9 +318,9 @@ const LANGUAGE_FILE := "user://language.cfg"
 
 func _enter_tree() -> void:
 	var settings := ConfigFile.new()
-	var language := "zh"
-	if settings.load(LANGUAGE_FILE) == OK and settings.get_value("ui", "language", "zh") == "en":
-		language = "en"
+	var language := "en"
+	if settings.load(LANGUAGE_FILE) == OK and settings.get_value("ui", "language", "en") == "zh":
+		language = "zh"
 	TranslationServer.set_locale(language)
 	# The dev panel reads the phase in its own _ready(), before the parent's.
 	phase = Phase.TITLE if DisplayServer.get_name() != "headless" else Phase.PLAY
@@ -358,7 +355,7 @@ func start_run() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if dying_boss != null: return
+	if phase == Phase.BOSS_DEATH: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if phase == Phase.TITLE:
 			start_run()
@@ -416,7 +413,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if phase == Phase.TITLE or menu_open:
 		return
-	if dying_boss != null:
+	if phase == Phase.BOSS_DEATH:
 		step(delta, Vector2.ZERO)
 	elif phase == Phase.PLAY:
 		var direction := read_direction()
@@ -480,10 +477,14 @@ func has_item(id: int) -> int:
 	return int(owned.has(id))
 
 
+func last_stand_active() -> bool:
+	return owned.has(122) and hp * 10 <= max_hp * 3
+
+
 func move_speed_ratio() -> float:
 	var bonus := has_item(120) + has_item(101) + has_item(12)
-	if hp <= 33:
-		bonus += has_item(122)
+	if last_stand_active():
+		bonus += 1
 	var penalty := 0.0 if owned.has(711) else (has_item(121) + has_item(129)) * 0.2
 	return clampf(1 + bonus * 0.3 - penalty, 0.1, 2.0)
 
@@ -516,7 +517,7 @@ func base_damage(weapon_id := 0) -> float:
 func damage_bonus(weapon_id := 0) -> float:
 	var bonus := 0.3 * (has_item(4) + has_item(12)) + 0.6 * has_item(182) + 0.7 * has_item(169)
 	if owned.has(330) and not owned.has(711): bonus -= 0.5
-	if owned.has(122) and hp <= 33: bonus += 0.4
+	if last_stand_active(): bonus += 0.4
 	if owned.has(373): bonus += mini(10, hit_count) * 0.05
 	if (weapon_id in [68,118,395] or ORBIT_POWER.has(weapon_id)) and owned.has(48): bonus += 0.15
 	if (weapon_id in [114,579] or ORBIT_POWER.has(weapon_id)) and owned.has(5): bonus += 0.1
@@ -549,8 +550,18 @@ func squads_per_wave() -> int:
 	return 1 if level == 1 else stage + 1
 
 
+func boss_slow_time() -> float:
+	return 0.55 if stage == 3 else 0.35
+
+
+func boss_burst_time() -> float:
+	return 1.2 if stage == 3 else 0.6
+
+
 func tick_boss_death(delta: float) -> void:
-	var slow_delta := minf(delta, maxf(FINAL_HIT_TIME - boss_death_time, 0.0)) * FINAL_HIT_SPEED
+	var slow_time := boss_slow_time()
+	var speed := 0.18 if stage == 3 else 0.2
+	var slow_delta := minf(delta, maxf(slow_time - boss_death_time, 0.0)) * speed
 	if slow_delta > 0.0:
 		tick_effects(slow_delta)
 		for shot in shots:
@@ -562,15 +573,21 @@ func tick_boss_death(delta: float) -> void:
 		elif moving:
 			player += facing * move_speed() * slow_delta
 	boss_death_time += delta
-	if slow_delta > 0.0 and boss_death_time >= FINAL_HIT_TIME:
+	if slow_delta > 0.0 and boss_death_time >= slow_time:
 		shots.clear()
 		effects.clear()
-	if boss_death_time >= FINAL_HIT_TIME + WARDEN_BURST_TIME:
+	if boss_death_time >= slow_time + boss_burst_time():
 		dying_boss = null
+		if stage == 3:
+			phase = Phase.VICTORY
+		else:
+			phase = Phase.REWARD
+			choices = Items.draw(owned, true, stage)
+			play_sound(&"level", -8)
 
 
 func step(delta: float, direction: Vector2) -> void:
-	if dying_boss != null:
+	if phase == Phase.BOSS_DEATH:
 		tick_boss_death(delta)
 		return
 	if phase != Phase.PLAY:
@@ -752,7 +769,7 @@ func grant(id: int) -> void:
 		weapon_cooldowns[id] = weapon_interval(id) if weapon_is_charged(id) else 0.0
 	owned[id] = true
 	if id in [25, 121, 129, 101, 182, 12]:
-		var increase := 66 if id == 129 else 33
+		var increase := 66 if id == 129 else roundi(max_hp * 0.30)
 		max_hp += increase
 		hp += increase
 	match id:
@@ -945,25 +962,18 @@ func hit(foe: Foe, amount: float) -> void:
 		imp_burst(foe)
 	if owned.has(4) and randf() < 0.25:
 		hp = mini(max_hp, hp + 5)
-	if foe != boss or stage != 3:
-		effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8, 0.28)
 	if foe == boss:
 		boss = null
 		boss_opening = false
 		boss_windup = 0
 		clear_foes()
 		hazards.clear()
-		if stage == 3:
-			choices.clear()
-			phase = Phase.VICTORY
-			dying_boss = foe
-			boss_death_time = 0.0
-		else:
-			shots.clear()
-			phase = Phase.REWARD
-			choices = Items.draw(owned, true, stage)
-			play_sound(&"level", -8)
+		choices.clear()
+		dying_boss = foe
+		boss_death_time = 0.0
+		phase = Phase.BOSS_DEATH
 		return
+	effect(&"fall", foe.pos, Vector2.ZERO, foe.body + 8, 0.28)
 	xp += foe.xp_reward
 	if owned.has(596):
 		for other in foes:
@@ -1327,6 +1337,9 @@ func beam(at: Vector2, dir: Vector2, amount: float, weapon_id: int, attack: Atta
 			hit_order.append(foe)
 			laser_impact(last_contact, dir, blood)
 			strike(foe, amount, weapon_id, null, attack)
+			if phase == Phase.BOSS_DEATH:
+				end = last_contact
+				break
 			if phase != Phase.PLAY: return
 			if leg == 0 and owned.has(221):
 				next = refract_target(last_contact, hit_order)

@@ -66,9 +66,6 @@ msgstr "Defeated"
 msgid "存活 %02d:%02d    ·    击退 %d"
 msgstr "Time %02d:%02d    ·    Kills %d"
 
-msgid "存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d"
-msgstr "Time %02d:%02d    ·    Kills %d    ·    Floor %d    ·    Items %d"
-
 msgid "再来一局  [R]"
 msgstr "Play again  [R]"
 
@@ -330,9 +327,6 @@ msgstr "Run ended"
 msgid "奖励限传说"
 msgstr "Legendaries only"
 
-msgid "开发模式  F2"
-msgstr "Dev tools  F2"
-
 msgid "开发模式"
 msgstr "Developer tools"
 
@@ -369,20 +363,20 @@ msgstr "Attack speed +0.7."
 msgid "基础攻击力 +1。"
 msgstr "Base attack +1."
 
-msgid "生命上限 +33，回复 33 点生命。"
-msgstr "Gain 33 max HP and heal 33 HP."
+msgid "生命上限 +30%，回复等量生命。"
+msgstr "Gain 30% max HP and heal by the same amount."
 
 msgid "攻速 +1.7，移速 +0.3，基础攻击力 −0.4。"
 msgstr "Attack speed +1.7, move speed +0.3, base attack −0.4."
 
-msgid "生命上限 +33，基础攻击力 +1，移速 −0.2。"
-msgstr "Max HP +33, base attack +1, move speed −0.2."
+msgid "生命上限 +30%，基础攻击力 +1，移速 −0.2。"
+msgstr "Max HP +30%, base attack +1, move speed −0.2."
 
 msgid "生命上限 +66，移速 −0.2。"
 msgstr "Max HP +66, move speed −0.2."
 
-msgid "生命上限 +33，基础攻击力 +0.2，移速 +0.3，攻速 +0.5。"
-msgstr "Max HP +33, base attack +0.2, move speed +0.3, attack speed +0.5."
+msgid "生命上限 +30%，基础攻击力 +0.2，移速 +0.3，攻速 +0.5。"
+msgstr "Max HP +30%, base attack +0.2, move speed +0.3, attack speed +0.5."
 
 msgid "命中有 35% 概率使敌人中毒，2 秒内造成 3 点伤害。"
 msgstr "Hits have a 35% chance to poison for 3 damage over 2s."
@@ -486,8 +480,8 @@ msgstr "Fire an extra laser every second."
 msgid "受伤后获得 2 秒护盾，冷却 8 秒。"
 msgstr "Gain a 2 s shield after taking damage. Cooldown 8 s."
 
-msgid "生命 ≤33 时，伤害加成 +40%，移速 +0.3。"
-msgstr "At 33 HP or less, damage bonus +40% and move speed +0.3."
+msgid "生命不超过上限的 30% 时，伤害加成 +40%，移速 +0.3。"
+msgstr "At or below 30% of max HP, damage bonus +40% and move speed +0.3."
 
 msgid "每次受伤基础攻击力 +0.5，本局最多 +6。"
 msgstr "Gain 0.5 base attack when hit, up to +6 per run."
@@ -501,8 +495,8 @@ msgstr "Gain 0.4 base attack per 17 missing HP."
 msgid "阵亡时复活一次，恢复至 50 点生命。"
 msgstr "Revive once with 50 HP."
 
-msgid "伤害加成 +30%，生命上限 +33，移速 +0.3，攻速 +0.5。"
-msgstr "Damage bonus +30%, max HP +33, move speed +0.3, attack speed +0.5."
+msgid "伤害加成 +30%，生命上限 +30%，移速 +0.3，攻速 +0.5。"
+msgstr "Damage bonus +30%, max HP +30%, move speed +0.3, attack speed +0.5."
 
 msgid "蓄力后锁定方向，连续发射 9 段激光。"
 msgstr "Charge, then release 9 laser pulses in a locked direction."
@@ -516,8 +510,8 @@ msgstr "Thrust forward and pierce foes in a line for 3.25× damage per strike."
 msgid "两颗星环绕撞击敌人，敌近时收拢，敌远时展开。"
 msgstr "Two orbiting stars strike foes, drawing in or spreading out to reach them."
 
-msgid "基础攻击力 +1，伤害加成 +60%，生命上限 +33。"
-msgstr "Base attack +1, damage bonus +60%, max HP +33."
+msgid "基础攻击力 +1，伤害加成 +60%，生命上限 +30%。"
+msgstr "Base attack +1, damage bonus +60%, max HP +30%."
 
 msgid "附近敌人每秒叠 1 层灼烧，可无限叠加。每层每秒造成你生命上限 2% 的伤害，持续 2 秒，叠层时刷新。"
 msgstr "Nearby foes gain a burn stack each second. Each deals 2% of your max HP/s for 2s. Stacks refresh duration."
