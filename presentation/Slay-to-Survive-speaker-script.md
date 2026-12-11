@@ -1,35 +1,29 @@
-# Slay to Survive — Course Presentation
+# Slay to Survive
 
-Allow 4 minutes 40 seconds for the six slides, including a two-minute demo. Rehearse with a 20-second buffer.
-
-Have the game or the [demo video](Slay-to-Survive-gameplay-demo.mp4) ready with the build and boss encounter queued. Slide 2 is your cue to switch to the demo.
+Allow about two minutes for slides 1–5, followed by the 2:39 [gameplay demo](Slay-to-Survive-gameplay-demo.mp4) on slide 6. Total time is about 4:39. Keep the MP4 beside the PowerPoint file.
 
 ## 1. Slay to Survive (0:00–0:15)
 
-Hi everyone. Slay to Survive is a top-down survival roguelike. You start with a pistol, build your loadout through upgrades, and fight through three floors.
+You start Slay to Survive with one pistol. By the third floor, you can fill the screen with lasers. Watch where the player stands as the weapons change.
 
-## 2. Gameplay demo (0:15–2:15)
+## 2. Playability (0:15–0:39)
 
-Let’s see the game in action. Automatic attacks let you focus on movement and dashing. Upgrade cards change your attacks. Then watch how a boss attack is signalled and avoided.
+Every time you level up, you choose one of three cards. Here, Shatter makes our pistol rounds split when they hit, which helps us thin out crowds. That matters on the second floor: while we dodge the Broodmother, smaller enemies are already closing off our escape route.
 
-Allow about 30 seconds for movement and dashing, 40 seconds for card selection and weapon effects, and 50 seconds for the boss fight. Return to the slides by 2:15.
+## 3. Creativity (0:39–1:05)
 
-## 3. Playability (2:15–2:45)
+We designed 68 cards for players to mix and match. Their effects can change where an attack goes, how long it lasts, or how many enemies it reaches. When health drops to a third or less, “Raining Love” starts playing automatically.
 
-The game is easy to start, but keeps giving you decisions. Auto-fire lets you focus on positioning and dash timing. Combat pauses for upgrades, so you can compare the cards. Three floors and different bosses give each run a clear goal.
+*Point to each effect in turn and give the audience a moment to look.*
 
-## 4. Creativity (2:45–3:20)
+## 4. Technical mastery (1:05–1:34)
 
-The creative focus is the build system. Its 61 items change how attacks behave. Lasers can refract between enemies, while bullets can pierce and split. You can equip only three weapons, so every new weapon uses a limited slot. The same starting pistol can lead to different builds.
+Watch the red beam hit the boss and turn left toward another enemy. Both hits share one attack record. The game draws each beam segment along the path it checked for hits, then adds a flash at each contact point. If we also equip a splash upgrade, the hit adds an explosion. Those visual effects can combine in the same attack.
 
-## 5. Technical mastery (3:20–4:05)
+## 5. Game assets (1:34–2:00)
 
-The implementation combines distinct boss attack states with consistent hit rules. Attacks share hit records, and split fragments cannot split again. A spatial grid reduces collision queries. In the 135-enemy split-shot test on an M4, median logic-frame time fell from 3.445 to 1.187 milliseconds. State summaries matched across 16,200 simulation frames before and after optimisation. This measures logic time for that test, not FPS.
+We made about 53% of the art and audio assets used in the game. That includes the arena, the three enemies shown here, the weapons, and five sound effects. The bottom row shows art from other creators: the hero, a UI frame, a hit spark, and a sword slash. Here’s the game in action.
 
-The figures come from the earlier project benchmark. They are the median logic-frame times across three runs on an M4 with 135 enemies and splitting shots. Rendering was outside the measurement.
+## 6. Gameplay demo (2:00–4:39)
 
-## 6. Own work and acknowledgements (4:05–4:40)
-
-Finally, our estimated own contribution is about 50 percent of the code and 30 percent of the assets. AI assisted with writing code. Our work includes procedural effects and UI design and implementation. Monster artwork and some effect and UI graphics use existing packs. The course tutorials provided the foundations listed here. Full asset credits are in the README. Thank you.
-
-The code and asset percentages are the authors’ estimates. The team designed and implemented the UI and procedural effects. External packs supplied monster art and some effect and UI graphics. The course references identify the foundations the team used. They do not quantify how much code came from tutorials.
+*Click the poster or Play demo. After the video, thank the audience.*
