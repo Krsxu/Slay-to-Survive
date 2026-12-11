@@ -57,7 +57,7 @@ func _initialize() -> void:
 				var offers := Items.draw(owned, floor_number > 1 and i == 0, floor_number - 1 if floor_number > 1 and i == 0 else floor_number)
 				var pick := offers[0]
 				if policy == "priority":
-					for preferred in [118,68,182,395,114,331,4,12,330,245,2,153,51,1,25,108,313,11,494,48,150,244,28,618,104,224]:
+					for preferred in [118,68,182,395,114,331,4,12,330,245,2,153,51,1,25,108,313,11,494,48,150,244,618,104,224]:
 						if preferred in offers:
 							pick = preferred
 							break

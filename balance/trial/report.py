@@ -21,7 +21,10 @@ def median(values):
 
 def stage_metrics(runs, stage):
     bosses = [(r, b) for r in runs for b in r['bosses'] if b[0] == stage]
-    kills = [reward[1] - boss[1] for r, boss in bosses for reward in r['rewards'] if reward[0] == stage]
+    if stage == 3:
+        kills = [r['elapsed'] - boss[1] for r, boss in bosses if r['phase'] == 3]  # VICTORY
+    else:
+        kills = [reward[1] - boss[1] for r, boss in bosses for reward in r['rewards'] if reward[0] == stage]
     pick_times = [[], [], []]
     intervals = [[], [], []]
     for r in runs:
