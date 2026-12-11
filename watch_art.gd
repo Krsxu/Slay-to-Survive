@@ -21,6 +21,7 @@ const COURT = preload("res://assets/windcourt.png")
 
 @onready var game := get_parent() as Game
 var camera := Vector2.ZERO
+var last_draw_state: Array = []
 var cjk := SystemFont.new()
 var panel := StyleBoxTexture.new()
 var card := StyleBoxTexture.new()
@@ -29,7 +30,7 @@ var meter := StyleBoxTexture.new()
 
 
 func _ready() -> void:
-	cjk.font_names = PackedStringArray(["PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC"])
+	cjk.font_names = PackedStringArray(["Hiragino Sans GB", "Heiti SC", "PingFang SC", "Microsoft YaHei"])
 	style(panel, 16, Color("#515f74"))
 	style(card, 29, Color("#647e9f"))
 	style(selected, 22, Color("#84b2cb"))
@@ -49,11 +50,24 @@ func style(box: StyleBoxTexture, tile: int, tint: Color) -> void:
 
 
 func _process(_delta: float) -> void:
+	if game == null: return
+	# Canvas commands remain valid between physics ticks and while menus are paused.
+	# The title alone animates from wall-clock time rather than game time.
+	if game.phase != Game.Phase.TITLE:
+		var state := [TranslationServer.get_locale(), game.elapsed, game.phase, game.menu_open, game.inv_page, game.player,
+			game.hp, game.max_hp, game.xp, game.level, game.stage, game.floor_levels,
+			game.kills, game.owned.size(), game.rage, game.hit_count, game.boss,
+			game.choices.duplicate(), Input.is_key_pressed(KEY_SHIFT), get_viewport().get_mouse_position(), get_viewport_rect().size]
+		if state == last_draw_state: return
+		last_draw_state = state
 	queue_redraw()
 
 
 func _draw() -> void:
 	if game == null:
+		return
+	if game.phase == Game.Phase.TITLE:
+		draw_title()
 		return
 	camera = (game.player - Game.HERO_SCREEN).round()
 	draw_floor()
@@ -72,33 +86,166 @@ func _draw() -> void:
 					angle += TAU / 3
 			"bomb": draw_circle(pos, 5, GOLD)
 			"fire": draw_circle(pos, 18, Color(RED, 0.35))
+			"dash":
+				var lane_end := pos + Vector2(zone.dir) * float(zone.length)
+				var lane_width: float = float(zone.get("width", 46.0))
+				draw_line(pos, lane_end, Color(RED, 0.30), lane_width)
+			"aim":
+				var aim_dir := Vector2.from_angle(float(zone.angle))
+				var pulse := 0.25 + 0.2 * sin(game.elapsed * 18.0)
+				var tip := pos + aim_dir * Game.SWEEP_LENGTH
+				draw_line(pos, tip, Color(RED, pulse * 0.4), Game.SWEEP_WIDTH)
+				draw_line(pos, tip, Color(RED, pulse), 10.0)
+			"sweep":
+				var beam_dir := Vector2.from_angle(float(zone.angle))
+				var tip := pos + beam_dir * Game.SWEEP_LENGTH
+				draw_line(pos, tip, Color(RED, 0.22), Game.SWEEP_WIDTH)
+				draw_line(pos, tip, Color("#ff5a6e", 0.9), 20.0)
+				draw_line(pos, tip, PAPER, 7.5)
 	for fx in game.effects:
 		if fx.type in [&"trail", &"blast"]:
 			draw_effect(fx)
 	if game.boss_windup > 0.0:
 		var at: Vector2 = game.boss_mark - camera
-		sprite_frame(UI_LARGE, RING_TILE, at, Vector2(108, 108), RED)
-		var radius := lerpf(9.0, 99.0, 1.0 - game.boss_windup / Game.BOSS_WINDUP_TIME)
+		var slam := (game.boss.body if game.boss != null else 16.0) + 30.0
+		sprite_frame(UI_LARGE, RING_TILE, at, Vector2.ONE * slam * 2.0, RED)
+		var radius := lerpf(9.0, slam * 2.0, 1.0 - game.boss_windup / maxf(0.01, game.boss_windup_total))
 		sprite_frame(UI_LARGE, RING_TILE, at, Vector2.ONE * radius, Color(GOLD, 0.48))
 	for foe in game.foes:
 		draw_foe(foe)
 	draw_hero()
 	for shot in game.shots:
-		draw_shot(shot)
+		if not shot.hostile: draw_shot(shot)
 	for fx in game.effects:
 		if fx.type not in [&"trail", &"blast"]:
 			draw_effect(fx)
+	for shot in game.shots:
+		if shot.hostile: draw_shot(shot)
 	if game.boss != null and not Rect2(13, 70, 614, 263).has_point(game.boss.pos - camera):
 		var direction := game.player.direction_to(game.boss.pos)
 		var distance := minf(296.0 / maxf(absf(direction.x), 0.001), 120.0 / maxf(absf(direction.y), 0.001))
 		icon(8, Game.HERO_SCREEN + direction * distance, 21.0, GOLD, direction.angle() + PI / 2.0)
 	if game.phase != Game.Phase.PLAY:
 		draw_overlay()
-	elif game.elapsed == 0.0:
-		text(Vector2(320, 138), "Slay to Survive", 28, PAPER, true)
-		text(Vector2(320, 238), "WASD / 方向键开始移动　　自动攻击　　空格突进", 12, PAPER, true)
+	elif game.menu_open:
+		draw_hud()
+		draw_inventory()
 	else:
 		draw_hud()
+
+
+func draw_title() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color("#0a0f16"))
+	draw_texture_rect(COURT, Rect2(0, VIEW.y - 96, VIEW.x, 96), true, Color(1, 1, 1, 0.16))
+	draw_rect(Rect2(0, 0, VIEW.x, VIEW.y), Color(0.02, 0.04, 0.07, 0.35))
+	text(Vector2(320, 158), "Slay to Survive", 52, PAPER, true)
+	draw_line(Vector2(212, 184), Vector2(428, 184), Color(GOLD, 0.5), 1)
+	var glow := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 320.0)
+	text(Vector2(320, 246), tr("按任意键开始"), 18, Color(GOLD, glow), true)
+	text(Vector2(320, 352), tr("WASD 移动　空格突进　TAB 状态"), 11, Color(GRAY, 0.6), true)
+
+
+func draw_inventory() -> void:
+	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.035, 0.06, 0.97))
+	draw_style_box(panel, Rect2(10, 10, 620, 364))
+	text(Vector2(320, 34), tr("状态与道具"), 16, PAPER, true)
+
+	text(Vector2(24, 58), tr("生命 %d / %d") % [game.hp, game.max_hp], 12, PAPER)
+	text(Vector2(150, 58), tr("攻击力 %.2f") % game.base_damage(), 12, PAPER)
+	text(Vector2(246, 58), tr("射速 %.2f") % game.fire_rate(), 12, PAPER)
+	text(Vector2(344, 58), tr("移速 %d") % roundi(game.move_speed()), 12, PAPER)
+	text(Vector2(438, 58), tr("等级 %d") % game.level, 12, PAPER)
+	text(Vector2(520, 58), tr("击杀 %d") % game.kills, 12, PAPER)
+
+	text(Vector2(24, 78), tr("第 %d / 3 层　·　本层升级 %d / %d") % [game.stage, game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
+
+	var names := PackedStringArray([tr("手枪")])
+	for id: int in game.weapon_cooldowns:
+		if id != 0:
+			names.append(tr(Game.Items.CARDS[id][0]))
+	text(Vector2(24, 98), tr("武器 %d/%d：%s") % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)], 11, GOLD)
+
+	text(Vector2(24, 116), tr("攻击力 %.2f × (1 + 通用增伤 %.0f%%) = %.2f；专项增伤同区相加") % [game.base_damage(), game.damage_bonus() * 100, game.damage()], 10, TEAL)
+	var weapon_row := 0
+	for id: int in game.weapon_cooldowns:
+		text(Vector2(24, 133 + weapon_row * 15), fit(weapon_damage_text(id), 10, 590), 10, PAPER)
+		weapon_row += 1
+	text(Vector2(24, 177), tr("主攻击暴击 ×2；同轮同敌首中触发特效，回程与碎片无命中特效"), 9, GRAY)
+
+	var ids: Array = game.owned.keys()
+	ids.sort_custom(func(a, b):
+		var ta := Game.Items.tier(a)
+		var tb := Game.Items.tier(b)
+		return ta < tb if ta != tb else a < b)
+	var counts := [0, 0, 0]
+	for id: int in ids:
+		var rank := Game.Items.tier(id)
+		if rank >= 0:
+			counts[rank] += 1
+	var per_page := 20
+	var pages := maxi(1, ceili(float(ids.size()) / per_page))
+	game.inv_page = clampi(game.inv_page, 0, pages - 1)
+	var start := game.inv_page * per_page
+	text(Vector2(24, 190), tr("道具 %d 件　普通 %d · 稀有 %d · 传说 %d") % [ids.size(), counts[0], counts[1], counts[2]], 11, TEAL)
+	if pages > 1:
+		var page_text := "%d / %d" % [game.inv_page + 1, pages]
+		var page_width := cjk.get_string_size(page_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		text(Vector2(616 - page_width, 190), page_text, 11, GRAY)
+
+	var shown := mini(per_page, ids.size() - start)
+	for index in shown:
+		var id: int = ids[start + index]
+		var column := index / 10
+		var row := index % 10
+		var x := 24 + column * 300
+		var y := 200 + row * 15
+		var rank := Game.Items.tier(id)
+		var tint: Color = [PAPER, Color("#8fcaff"), GOLD][rank] if rank >= 0 else PAPER
+		draw_rect(Rect2(x, y - 8, 4, 4), tint)
+		var title := tr(Game.Items.CARDS[id][0])
+		text(Vector2(x + 8, y), title, 11, tint)
+		var data: Array = Game.Items.CARDS[id]
+		var parts := PackedStringArray()
+		for line in data.slice(1):
+			parts.append(tr(line))
+		var effect := tr("，").join(parts)
+		var title_width := cjk.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		text(Vector2(x + 14 + title_width, y), fit(effect, 9, 288 - title_width), 9, GRAY)
+
+	text(Vector2(24, 362), tr("Q / E 翻页　·　TAB 或 ESC 关闭"), 10, GRAY)
+
+
+func weapon_damage_text(id: int) -> String:
+	var title := tr("手枪") if id == 0 else tr(Game.Items.CARDS[id][0])
+	var power: float = game.damage(id) * game.weapon_multiplier(id)
+	var count: int = game.multishot()
+	var interval: float = game.weapon_interval(id)
+	var detail := ""
+	if Game.ORBIT_POWER.has(id):
+		detail = tr("每次接触 %.2f；每颗对同敌间隔 ≥0.50 秒") % power
+	elif id in [68,118]:
+		if id == 118 and game.weapon_is_charged(id):
+			detail = tr("每段 %.2f × %d 束；蓄力 %.2f 秒 + 9 段喷射") % [power,count,interval]
+		else:
+			detail = tr("每次 %.2f × %d 束；间隔 %.2f 秒") % [power,count,interval]
+	elif id == 395:
+		detail = tr("每跳 %.2f～%.2f × %d 环；蓄力 %.2f 秒") % [power*0.75,power*1.5,count,interval]
+	elif id in [114,579]:
+		detail = tr("挥砍 %.2f × %d 段；间隔 %.2f 秒%s") % [power,count,interval,tr("，另发剑气") if id == 579 else ""]
+	else:
+		detail = tr("每发 %.2f × %d 发；间隔 %.2f 秒") % [power,count,interval]
+	return title + tr("：") + detail
+
+
+func fit(value: String, size: int, width: float) -> String:
+	if width <= 8.0:
+		return ""
+	if cjk.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width:
+		return value
+	var cut := value
+	while cut.length() > 1 and cjk.get_string_size(cut + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+		cut = cut.substr(0, cut.length() - 1)
+	return cut + "…"
 
 
 func draw_floor() -> void:
@@ -111,7 +258,12 @@ func draw_floor() -> void:
 
 func draw_foe(foe: Game.Foe) -> void:
 	var at: Vector2 = (foe.pos - camera).round()
-	if not Rect2(Vector2.ZERO, VIEW).grow(42.0).has_point(at):
+	var lift := 0.0
+	if foe.kind == Game.Kind.BOSS and foe == game.boss and foe.boss_kind == 1 and game.boss_windup > 0.0:
+		var t := 1.0 - game.boss_windup / maxf(0.01, game.boss_windup_total)
+		at = (game.boss_jump_from.lerp(game.boss_mark, t) - camera).round()
+		lift = sin(t * PI) * 56.0
+	if not Rect2(Vector2.ZERO, VIEW).grow(160.0).has_point(at):
 		return
 	var frame := floori(game.elapsed * (8.0 if foe.kind == Game.Kind.BOSS else 10.0) + foe.speed) % 4
 	var size := Vector2(16, 16)
@@ -131,17 +283,30 @@ func draw_foe(foe: Game.Foe) -> void:
 			source = Vector2(432 + frame * 16, 273)
 			tint = Color("#dbb7fa")
 		Game.Kind.BOSS:
-			size = Vector2(32, 36)
-			source = Vector2(144 + frame * 32, 428)
-			tint = GOLD
+			match foe.boss_kind:
+				1:
+					size = Vector2(32, 36)
+					source = Vector2(16 + frame * 32, 428)
+					tint = Color("#ff9b8a")
+				2:
+					size = Vector2(14, 21)
+					source = Vector2(449 + frame * 16, 273)
+					tint = Color("#d8a6ff")
+				_:
+					size = Vector2(15, 20)
+					source = Vector2(128 + frame * 16, 140)
+					tint = Color("#bfe6ff")
 	if foe.flash > 0.0:
 		tint = PAPER
 	if foe.frozen > 0: tint = TEAL
 	elif foe.poison > 0: tint = Color("#9ac56d")
 	elif foe.charm > 0: tint = Color("#e9a6c9")
-	icon(81, at, foe.body * 2.3, Color(0.23, 0.23, 0.28, 0.55))
+	icon(81, at, foe.body * (1.5 if foe.kind == Game.Kind.BOSS else 2.3), Color(0.23, 0.23, 0.28, 0.55))
 	var facing := -1.0 if foe.aim.x < 0 else 1.0
-	sprite(at + Vector2(0, 1), source, size, tint, facing, 0.8 if foe.kind == Game.Kind.MINION else 1.0)
+	var zoom := 0.8 if foe.kind == Game.Kind.MINION else 1.0
+	if foe.kind == Game.Kind.BOSS:
+		zoom = 3.0 if foe.boss_kind <= 0 else [3.0, 7.0, 6.0][foe.boss_kind - 1]
+	sprite(at + Vector2(0, 1 - lift), source, size, tint, facing, zoom)
 	if foe.kind == Game.Kind.ARCHER:
 		if foe.bow_draw_left > 0.0:
 			var pull := 1.0 - foe.bow_draw_left / Game.BOW_DRAW_TIME
@@ -156,6 +321,13 @@ func draw_foe(foe: Game.Foe) -> void:
 			sprite(at + Vector2(6 * facing, 0), Vector2(289, 195), Vector2(14, 26), tint, facing, 0.55)
 	if foe.kind == Game.Kind.ELITE:
 		bar(Rect2(at + Vector2(-9, -26), Vector2(18, 4)), float(foe.hp) / foe.max_hp, 73)
+	if foe.kind == Game.Kind.BOSS:
+		if foe.boss_kind == 2:
+			draw_arc(at, foe.body + 9, 0, TAU, 28, Color("#d8a6ff", 0.35), 1)
+		elif foe.boss_kind == 3:
+			var spin := game.elapsed * 1.6
+			for index in 3:
+				draw_arc(at, foe.body + 8, spin + index * TAU / 3.0, spin + index * TAU / 3.0 + 0.7, 8, Color(GOLD, 0.55), 1.5)
 
 
 func draw_hero() -> void:
@@ -169,9 +341,11 @@ func draw_hero() -> void:
 	var flip := -1.0 if game.facing.x < 0.0 else 1.0
 	var feet := at + Vector2(0, 2)
 	sprite(feet, Vector2(x + frame * 16, 4), Vector2(16, 28), tint, flip, 1.3)
-	if not game.orbit_ids.is_empty():
+	if not game.orbit_order.is_empty():
 		for index in game.orbit_count():
 			var orb := game.orbit_position(index) - camera
+			if game.owned.has(57) and game.block_left <= 0.0:
+				draw_arc(orb, Game.GUARD_BLOCK_RADIUS, 0, TAU, 24, Color(GUARD, 0.42), 1)
 			draw_circle(orb, 6, GOLD)
 			draw_circle(orb, 3, PAPER)
 	var drawn := 0
@@ -194,7 +368,7 @@ func draw_hero() -> void:
 				draw_rect(Rect2(12, -2, 4, 4), RED if id in [118, 149] else TEAL)
 		draw_set_transform(Vector2.ZERO)
 		if id in [69, 149, 118, 395] and game.weapon_cooldowns[id] > 0:
-			bar(Rect2(at + Vector2(-11, -35 - drawn * 4), Vector2(22, 3)), 1 - game.weapon_cooldowns[id] / game.charge_time(id), 73)
+			bar(Rect2(at + Vector2(-11, -35 - drawn * 4), Vector2(22, 3)), 1 - game.weapon_cooldowns[id] / game.weapon_interval(id), 73)
 		drawn += 1
 	if game.owned.has(331): draw_arc(at, game.aura_radius(), 0, TAU, 48, Color(GOLD, 0.42), 1)
 
@@ -208,8 +382,11 @@ func draw_shot(shot: Game.Shot) -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(7, 0), Vector2(2, -2), Vector2(2, 2)]), RED)
 		draw_set_transform(Vector2.ZERO)
 		return
+	if shot.shard:
+		draw_circle(at, 2, TEAL)
+		return
 	draw_line(at - direction * 6, at, TEAL, 2)
-	draw_circle(at, 3 if shot.shard or game.owned.has(330) else 4, GOLD if shot.explosive else TEAL)
+	draw_circle(at, 3 if game.owned.has(330) else 4, GOLD if shot.explosive else TEAL)
 	draw_circle(at, 1.5, PAPER)
 
 
@@ -266,37 +443,79 @@ func draw_effect(fx: Game.Effect) -> void:
 func equipment_text() -> String:
 	var names := PackedStringArray()
 	for id: int in game.weapon_cooldowns:
-		names.append("手枪" if id == 0 else str(Game.Items.CARDS[id][0]))
-	return "武器 %d/%d　%s" % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)]
+		names.append(tr("手枪") if id == 0 else tr(Game.Items.CARDS[id][0]))
+	return tr("武器 %d/%d　%s") % [names.size(), Game.Items.WEAPON_LIMIT, " · ".join(names)]
 
 
 func draw_hud() -> void:
 	bar(Rect2(8, 8, 82, 10), float(game.hp) / game.max_hp, 71)
 	text(Vector2(96, 17), "%d / %d" % [game.hp, game.max_hp], 12, PAPER)
 	bar(Rect2(8, 22, 82, 6), float(game.xp) / game.xp_target(), 73)
-	text(Vector2(96, 30), "等级 %d" % game.level, 10, GRAY)
+	var level_label := tr("等级 %d") % game.level
+	if game.boss == null and game.xp >= game.xp_target() and game.elapsed < game.next_level_pick:
+		level_label += tr("　%.1f 秒后选卡") % (ceilf((game.next_level_pick - game.elapsed) * 10.0) / 10.0)
+	text(Vector2(96, 30), level_label, 10, GRAY)
 
-	text(Vector2(8, 45), "%s　·　道具 %d" % [equipment_text(), game.owned.size()], 11, TEAL)
-	text(Vector2(540, 18), "第 %d / 3 层" % game.stage, 14, GOLD)
+	text(Vector2(8, 45), tr("%s　·　道具 %d") % [equipment_text(), game.owned.size()], 11, TEAL)
+	text(Vector2(540, 18), tr("第 %d / 3 层") % game.stage, 14, GOLD)
 	if game.boss != null:
-		text(Vector2(506, 36), "首领", 11, RED)
+		var title: String = game.boss_title()
+		var title_width := cjk.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		text(Vector2(540 - title_width - 6, 36), title, 11, RED)
 		bar(Rect2(540, 28, 88, 8), game.boss.hp / game.boss.max_hp, 71)
 	else:
-		text(Vector2(540, 35), "升级 %d / %d" % [game.floor_levels, Game.FLOOR_LEVELS], 11, GRAY)
+		text(Vector2(540, 35), tr("升级 %d / %d") % [game.floor_levels, game.floor_upgrade_target()], 11, GRAY)
 
 	if game.dash_cooldown > 0.0:
 		var track := Rect2(Game.HERO_SCREEN + Vector2(-9, 5), Vector2(18, 3))
 		draw_rect(track, Color("#182029"))
 		bar(track, 1.0 - game.dash_cooldown / Game.DASH_COOLDOWN, 79)
+	text(Vector2(8, 378), tr("TAB 状态与道具"), 9, Color(GRAY, 0.75))
+
+
+# Card text in the inventory describes an owned item. Only offers show a before/after.
+func offer_lines(id: int) -> Array:
+	var lines: Array = Game.Items.CARDS[id].slice(1).map(func(line): return tr(line))
+	if id in [104, 224]:
+		var other := 224 if id == 104 else 104
+		if game.owned.has(other):
+			lines[0] = tr("半伤碎片 %d → 4 枚") % (3 if other == 224 else 2)
+			lines[1] = tr("激光和近战对周围敌人造成 150% 伤害")
+		return lines
+	if id not in [1, 28, 51, 245, 358, 2, 153, 330]: return lines
+	# Project only deterministic stat cards. Keep gameplay and its RNG untouched.
+	var preview := Game.new()
+	preview.owned = game.owned.duplicate()
+	preview.owned[id] = true
+	preview.max_hp = game.max_hp
+	preview.hp = mini(game.hp + Game.LEVEL_HEAL, game.max_hp) if game.phase == Game.Phase.LEVEL else game.hp
+	preview.rage = game.rage
+	preview.hit_count = game.hit_count
+	preview.treatment = game.treatment
+	match id:
+		1:
+			lines.append(tr("手枪每秒 %.2f → %.2f 次攻击") % [game.fire_rate(), preview.fire_rate()])
+		28:
+			lines.append(tr("每秒移动 %d → %d 像素") % [roundi(game.move_speed()), roundi(preview.move_speed())])
+		51:
+			lines.append(tr("当前攻击力 %.2f → %.2f") % [game.base_damage(), preview.base_damage()])
+		245, 358, 2, 153:
+			lines[0] = tr("手枪每次 %d → %d 发") % [game.multishot(), preview.multishot()]
+		330:
+			lines[1] = tr("通用增伤 %+.0f%% → %+.0f%%") % [100 * game.damage_bonus(), 100 * preview.damage_bonus()]
+			if game.owned.has(118):
+				lines.append(tr("血线蓄力 %.2f → %.2f 秒") % [game.charge_time(118), preview.charge_time(118)])
+	preview.free()
+	return lines
 
 
 func draw_overlay() -> void:
 	draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.025, 0.038, 0.065, 0.84))
 	if game.phase in [Game.Phase.LEVEL, Game.Phase.REWARD]:
 		var reward := game.phase == Game.Phase.REWARD
-		text(Vector2(320, 92), "首领奖励" if reward else "升级 · 选择道具", 24, GOLD if reward else PAPER, true)
-		var detail := "第 %d 层已清除" % game.stage if reward else "第 %d 层　·　回复 %d HP" % [game.stage, Game.LEVEL_HEAL]
-		if reward and game.choices.is_empty(): detail = "可领取的传说道具已领完，跳过以继续"
+		text(Vector2(320, 92), tr("首领奖励") if reward else tr("升级 · 选择道具"), 24, GOLD if reward else PAPER, true)
+		var detail := tr("第 %d 层已清除") % game.stage if reward else tr("第 %d 层　·　回复 %d HP") % [game.stage, Game.LEVEL_HEAL]
+		if reward and game.choices.is_empty(): detail = tr("可领取的传说道具已领完，跳过以继续")
 		text(Vector2(320, 117), detail, 12, GRAY, true)
 		text(Vector2(320, 136), equipment_text(), 11, TEAL, true)
 		for index in game.choices.size():
@@ -307,28 +526,38 @@ func draw_overlay() -> void:
 			var tint: Color = [PAPER, Color("#8fcaff"), GOLD][rank]
 			draw_style_box(selected if rect.has_point(get_viewport().get_mouse_position()) else card, rect)
 			draw_line(rect.position + Vector2(9, 6), rect.position + Vector2(189, 6), tint, 2)
-			text(rect.position + Vector2(12, 24), "[%d]  %s" % [index + 1, Game.Items.TIERS[rank]], 11, tint)
-			var label := Game.Items.type_label(id)
+			text(rect.position + Vector2(12, 24), "[%d]  %s" % [index + 1, tr(Game.Items.TIERS[rank])], 11, tint)
+			var label := Game.Items.type_label(id).rsplit(" · ", true, 1)[-1] as String
+			label = "" if label == "取舍" else tr(label)
 			var label_width := cjk.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			text(Vector2(rect.end.x - 12 - label_width, rect.position.y + 24), label, 12, TEAL)
-			text(rect.position + Vector2(12, 47), data[0], 18, PAPER)
-			for line in range(1, data.size()):
-				text(rect.position + Vector2(12, 53 + line * 17), data[line], 12, PAPER)
+			text(rect.position + Vector2(12, 47), tr(data[0]), 18, PAPER)
+			var lines := offer_lines(id)
+			for line in lines.size():
+				var line_width := cjk.get_string_size(str(lines[line]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+				var font_size := clampi(floori(12.0 * 174.0 / maxf(174.0, line_width)), 8, 12)
+				text(rect.position + Vector2(12, 66 + line * 15), fit(str(lines[line]), font_size, 174), font_size, PAPER)
+		var hint := Rect2(425, 261, 196, 24)
+		text(Vector2(523, 277), tr("命中规则  [按住 Shift]"), 10, TEAL, true)
+		if hint.has_point(get_viewport().get_mouse_position()) or Input.is_key_pressed(KEY_SHIFT):
+			text(Vector2(320, 311), tr("一次攻击打中同一敌人多次，只在第一下判定命中特效和暴击。"), 11, PAPER, true)
+			text(Vector2(320, 330), tr("碎片避开原目标。回程对每个敌人最多打一次。两者都不暴击，也不触发命中特效。"), 11, PAPER, true)
+			text(Vector2(320, 349), tr("同一次攻击的同种爆炸、雷链或溅射只伤同一敌人一次。火焰重叠时取最高伤害。"), 11, PAPER, true)
 		if reward:
 			draw_style_box(card, game.skip_rect())
-			text(Vector2(320, 286), "跳过奖励  [X]", 12, PAPER, true)
+			text(Vector2(320, 286), tr("跳过奖励  [X]"), 12, PAPER, true)
 		return
 	var won: bool = game.phase == Game.Phase.VICTORY
 	draw_style_box(panel, Rect2(117, 83, 406, 223))
-	text(Vector2(320, 132), "通关" if won else "阵亡", 29, GOLD if won else PAPER, true)
+	text(Vector2(320, 132), tr("通关") if won else tr("阵亡"), 29, GOLD if won else PAPER, true)
 	var seconds := floori(game.elapsed)
 	var minute := floori(seconds / 60.0)
-	var summary := "存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d" % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
+	var summary := tr("存活 %02d:%02d    ·    击退 %d    ·    第 %d 层    ·    道具 %d") % [minute, seconds % 60, game.kills, game.stage, game.owned.size()]
 	text(Vector2(320, 201), summary, 13, GRAY, true)
 	var button: Rect2 = game.restart_rect()
 	var hover := button.has_point(get_viewport().get_mouse_position())
 	draw_style_box(selected if hover else card, button)
-	text(Vector2(320, 270), "再来一局  [R]", 12, PAPER, true)
+	text(Vector2(320, 270), tr("再来一局  [R]"), 12, PAPER, true)
 
 
 func bar(rect: Rect2, value: float, tile: int) -> void:

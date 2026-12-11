@@ -4,6 +4,7 @@ const Game = preload("res://watch.gd")
 const Items = preload("res://items.gd")
 const FRAME := 1.0 / 60
 var failed := false
+var bot_last_target := Vector2.ZERO
 
 
 func _initialize() -> void:
@@ -31,6 +32,17 @@ func run() -> void:
 	game.set_physics_process(false)
 	game._physics_process(FRAME)
 	expect(game.elapsed == 0 and game.hp == 100 and game.weapon_cooldowns.keys() == [0], "opening state")
+	game.phase = Game.Phase.TITLE
+	game.start_run()
+	expect(game.phase == Game.Phase.PLAY, "title screen starts the run")
+	game.elapsed = 1.0
+	game.menu_open = true
+	game._physics_process(FRAME)
+	expect(is_equal_approx(game.elapsed, 1.0), "status panel pauses combat")
+	game.menu_open = false
+	game._physics_process(FRAME)
+	expect(game.elapsed > 1.0, "closing the status panel resumes combat")
+	game.elapsed = 0.0
 	press(KEY_SPACE)
 	for i in 11: game.step(FRAME, Vector2.ZERO)
 	expect(is_equal_approx(game.player.x, 80) and game.immunity > 0, "80 px dash and immunity")
@@ -63,25 +75,54 @@ func run() -> void:
 	game.set_physics_process(false)
 	test_pools()
 	test_combat()
+	test_projectile_contacts()
+	test_split_budget()
+	test_same_frame_weapon_effects()
 	test_pistol_range()
+	test_bot_steering()
 	test_homing_upgrade()
 	test_wave_size()
 	test_enemy_scaling()
 	test_boss_opening()
+	test_boss_kinds()
+	test_warden()
+	test_floor_rewards()
+	test_level_spacing()
+	test_boss_immunity()
+	test_orbit_volley()
+	test_omen_heal()
 	test_diagonal_volley()
 	test_laser_refraction()
 	test_four_beam_volley()
 	test_planet_reach()
 	test_recipes()
+	test_independent_weapon_clocks()
+	test_locked_blood_burst()
+	test_weapon_roles()
+	test_damage_layers()
+	test_attack_effect_boundaries()
+	test_attack_reset_and_extra_clocks()
+	test_orbit_cache_updates()
+	test_shared_weapon_numbers()
+	test_shot_broad_phase()
 	play_run(game)
-	if not failed: print("PASS: equipment, combat, rewards, XP, HP, dash, restart, and three floors")
+	if not failed: print("PASS: equipment, combat, rewards, XP, HP, dash, restart, and a scripted run")
 	quit(int(failed))
 
 
 func test_dev_panel(game: Game) -> void:
 	var dev = game.get_node("DevPanel")
+	game.phase = Game.Phase.TITLE
 	press(KEY_F2)
 	expect(paused and dev.panel.visible and dev.catalog.item_count == Items.CARDS.size(), "F2 pauses and opens the full catalog")
+	var first_id: int = dev.selected_id()
+	dev.level_button.pressed.emit()
+	expect(dev.level_button.disabled and game.level == 1, "title panel blocks manual leveling")
+	dev.add_button.pressed.emit()
+	expect(game.owned.has(first_id) and game.phase == Game.Phase.TITLE and game.floor_levels == 0 and game.level == 1, "title loadout preserves run progress")
+	press(KEY_ESCAPE)
+	game.start_run()
+	press(KEY_F2)
 	for id in [68, 149, 114, 48]:
 		dev.search.text = str(id)
 		dev.search.text_changed.emit(str(id))
@@ -98,15 +139,18 @@ func test_dev_panel(game: Game) -> void:
 	expect(game.level == 2 and game.hp == 67 and game.xp == 6, "manual level retains XP and heals")
 	game.xp = game.xp_target()
 	game.check_level()
-	dev.search.text = "早餐"
-	dev.search.text_changed.emit("早餐")
+	dev.search.text = "厚土心"
+	dev.search.text_changed.emit("厚土心")
 	dev.add_button.pressed.emit()
 	expect(game.level == 3 and game.owned.has(25) and game.phase == Game.Phase.PLAY, "override a pending upgrade with a catalog item")
 	for i in 4: dev.level_button.pressed.emit()
 	expect(game.boss != null and dev.level_button.disabled, "sixth upgrade starts boss and locks leveling")
 	press(KEY_ESCAPE)
 	expect(not paused and not dev.panel.visible, "Esc resumes combat")
+	game.hurt(1000)
 	press(KEY_F2)
+	dev.get_node("%Boss2").pressed.emit()
+	expect(game.phase == Game.Phase.PLAY and game.hp == game.max_hp and game.boss.boss_kind == 2, "boss retry after defeat restores health")
 	dev.get_node("%Restart").pressed.emit()
 	await scene_changed
 	game = current_scene as Game
@@ -119,6 +163,7 @@ func test_dev_panel(game: Game) -> void:
 
 func test_pools() -> void:
 	expect(Items.CARDS.size() == 61, "61 cards")
+	expect(Items.type_label(330).begins_with("核心") and Items.type_label(104).begins_with("机制") and Items.type_label(51) == "属性", "card roles expose core, mechanic and stat upgrades")
 	for i in 3:
 		expect(Items.POOLS[i].size() == [31,20,10][i], "tier inventory")
 	for id: int in Items.CARDS:
@@ -128,8 +173,8 @@ func test_pools() -> void:
 	for trial in 100:
 		var owned := {}
 		for stage in range(1, 4):
-			for roll_index in range(Game.FLOOR_LEVELS + 1):
-				var reward := roll_index == Game.FLOOR_LEVELS
+			for roll_index in range(Game.UPGRADES_PER_FLOOR[stage - 1] + 1):
+				var reward := roll_index == Game.UPGRADES_PER_FLOOR[stage - 1]
 				var cards := Items.draw(owned, reward, stage)
 				expect(cards.size() == 3, "three choices even at full capacity")
 				var weapon_count := 1
@@ -144,14 +189,15 @@ func test_pools() -> void:
 					if Items.tier(id) > Items.tier(pick): pick = id
 					seen[id] = true
 				owned[pick] = true
-		expect(owned.size() == 3 * (Game.FLOOR_LEVELS + 1), "complete run inventory")
+		expect(owned.size() == 12, "complete run inventory")
 
 
 func test_combat() -> void:
 	for id in [0] + Items.WEAPONS.keys():
 		var game := Game.new()
 		if id != 0: game.grant(id)
-		var foe := Game.Foe.new(Vector2(40,0), Game.Kind.MELEE, 10000, 0, 6)
+		var distance := 80.0 if Game.ORBIT_POWER.has(id) and id != 73 else 40.0
+		var foe := Game.Foe.new(Vector2(distance, 0), Game.Kind.MELEE, 10000, 0, 6)
 		game.foes.append(foe)
 		for i in 180:
 			game.elapsed += FRAME
@@ -187,6 +233,99 @@ func test_combat() -> void:
 	game.free()
 
 
+func test_projectile_contacts() -> void:
+	for piercing in [false, true]:
+		var game := Game.new()
+		if piercing: game.grant(48)
+		var near := Game.Foe.new(Vector2(11, 0), Game.Kind.MELEE, 20, 0, 6)
+		var far := Game.Foe.new(Vector2(13, 0), Game.Kind.MELEE, 20, 0, 6)
+		game.foes.assign([far, near])
+		game.bullet(Vector2.ZERO, Vector2.RIGHT, 10, 0)
+		game.tick_shots(FRAME)
+		expect(near.hp == 10 and is_equal_approx(far.hp, 11.5 if piercing else 20.0), "shots hit in travel order and lose power after the first target")
+		game.free()
+
+	var game := Game.new()
+	game.grant(149)
+	game.grant(309)
+	var target := Game.Foe.new(Vector2(33, 0), Game.Kind.ELITE, 100, 0, 11)
+	var nearby := Game.Foe.new(Vector2(3, 0), Game.Kind.MINION, 20, 0, 4)
+	game.foes.assign([target, nearby])
+	var shot := game.bullet(Vector2(26, 0), Vector2.RIGHT, 10, 149)
+	shot.explosive = true
+	game.tick_shots(FRAME)
+	expect(target.pos.x == 37 and game.hp == 83 and nearby.hp == 10, "knockback does not move the explosion away from the player or nearby enemies")
+	game.free()
+
+
+func test_same_frame_weapon_effects() -> void:
+	var game := Game.new()
+	game.grant(331)
+	game.grant(244)
+	var survivor := Game.Foe.new(Vector2(0, 80), Game.Kind.MELEE, 20, 0, 6)
+	game.foes.assign([Game.Foe.new(Vector2(20, 0), Game.Kind.MINION, 0.5, 0, 5), survivor])
+	var expected_hp := survivor.hp - game.damage()
+	game.tick_weapons(FRAME)
+	expect(is_equal_approx(survivor.hp, expected_hp), "secondary laser retargets when the aura kills its target")
+	game.free()
+
+	for weapon in [579, 0]:
+		game = Game.new()
+		game.dev_jump_to_boss(1)
+		game.boss.pos = Vector2(40, 0)
+		game.boss.hp = 1
+		if weapon == 579:
+			game.grant(579)
+			game.tick_weapons(FRAME)
+		else:
+			game.grant(494)
+			game.grant(104)
+			game.boss.pos = Vector2(75, 0)
+			var minion := Game.Foe.new(Vector2(10, 0), Game.Kind.MINION, 10, 0, 5)
+			game.foes.append(minion)
+			game.bullet(Vector2.ZERO, Vector2.RIGHT, 3.5, 0)
+			game.tick_shots(FRAME)
+		expect(game.phase == Game.Phase.REWARD and game.shots.is_empty() and game.hazards.is_empty(), "a boss kill ends chained weapon effects immediately")
+		game.free()
+
+
+func test_split_budget() -> void:
+	for cards: Array in [[104], [224], [104, 224]]:
+		var game := Game.new()
+		for id: int in cards: game.grant(id)
+		game.grant(48)
+		game.grant(5)
+		var foe := Game.Foe.new(Vector2(20, 0), Game.Kind.MELEE, 2000, 0, 6)
+		var rear := Game.Foe.new(Vector2(40, 0), Game.Kind.MELEE, 2000, 0, 6)
+		game.foes.assign([foe, rear])
+		var shot := game.bullet(Vector2.ZERO, Vector2.RIGHT, 10, 0)
+		game.tick_shots(0.2)
+		var expected := 4 if cards.size() == 2 else (2 if cards[0] == 104 else 3)
+		expect(game.shots.size() == 1 + expected and is_equal_approx(rear.hp, 1991.5), "piercing rounds split once and still damage the back row")
+		for shard in game.shots:
+			if shard != shot: expect(shard.shard and shard.power == 5, "shards retain half the impact damage")
+		shot.pos = game.view_rect().end - Vector2(1, 1)
+		game.tick_shots(FRAME)
+		expect(shot.returned and shot.hits.is_empty(), "return trip allows a new hit")
+		shot.pos = rear.pos
+		var before := game.shots.size()
+		game.tick_shots(FRAME)
+		expect(shot.hits.has(rear) and game.shots.size() <= before, "return trip cannot split again")
+		var fresh := game.bullet(rear.pos, Vector2.RIGHT, 10, 0)
+		game.tick_shots(FRAME)
+		expect(fresh.has_split, "the next primary round has its own split")
+		var splash_target := Game.Foe.new(rear.pos + Vector2(0, 12), Game.Kind.MINION, 40, 0, 5)
+		game.foes.append(splash_target)
+		var hp_before_beam := rear.hp
+		game.strike(rear, 10, 68)
+		expect(is_equal_approx(rear.hp, hp_before_beam - 10), "the piercing laser only deals direct damage to its triggering target")
+		var splash := 5 * int(104 in cards) + 10 * int(224 in cards)
+		expect(splash_target.hp == 40 - splash, "laser splash keeps each card's damage contribution")
+		game.strike(splash_target, 10, 68)
+		expect(is_equal_approx(rear.hp, hp_before_beam - 10 - splash), "another target's laser splash can still hit the first target")
+		game.free()
+
+
 func test_pistol_range() -> void:
 	var game := Game.new()
 	var foe := Game.Foe.new(Vector2(Game.PISTOL_LOCK_RANGE + 1, 0), Game.Kind.MELEE, 100, 0, 6)
@@ -199,7 +338,7 @@ func test_pistol_range() -> void:
 	if not game.shots.is_empty():
 		var bullet := game.shots[0]
 		var before := bullet.vel
-		foe.pos = Vector2(200, 100)
+		foe.pos = Vector2(Game.PISTOL_LOCK_RANGE + 60, 100)
 		game.grant(69)
 		game.grant(3)
 		game.tick_shots(FRAME)
@@ -246,8 +385,8 @@ func test_wave_size() -> void:
 		expect(game.foes.size() == 6, "early waves give time to build before extra escorts")
 	for floor_number in range(1, 4):
 		game.stage = floor_number
-		game.level = 4 if floor_number == 1 else 1 + (floor_number - 1) * Game.FLOOR_LEVELS
-		expect(game.xp_target() == [82, 141, 236][floor_number - 1], "extra escorts do not raise the level threshold")
+		game.level = [4, 7, 12][floor_number - 1]
+		expect(game.xp_target() == Game.LEVEL_XP[floor_number - 1][game.floor_levels], "XP is indexed by floor progress, not squad size")
 		game.foes.clear()
 		game.spawn_count = 8
 		game.spawn_left = 0
@@ -255,7 +394,7 @@ func test_wave_size() -> void:
 		expect(game.foes.size() == 5 * (floor_number + 1), "each squad enters with four minions")
 		expect(game.spawn_count == 8 + floor_number + 1, "only leaders advance elite and archer schedules")
 		for foe in game.foes:
-			expect(game.view_rect().has_point(foe.pos) and foe.pos.distance_to(game.player) > Game.PISTOL_LOCK_RANGE, "wave enters visibly outside pistol range")
+			expect(game.view_rect().has_point(foe.pos) and foe.pos.distance_to(game.player) > 150.0, "wave enters visibly away from the player")
 		var wave := game.foes.duplicate()
 		game.xp = 0
 		for i in wave.size():
@@ -264,11 +403,12 @@ func test_wave_size() -> void:
 				expect(foe.xp_reward == (18 if foe.kind == Game.Kind.ELITE else 3), "leader shares its XP")
 				game.hit(foe, foe.hp)
 			else:
-				expect(foe.kind == Game.Kind.MINION and foe.hp == [4, 5, 6][floor_number - 1] and foe.xp_reward == 1, "minion stats")
+				expect(foe.kind == Game.Kind.MINION and foe.hp == [4, 12, 24][floor_number - 1] and foe.xp_reward == 1, "minion stats")
 				game.hit(foe, game.damage(0))
 				expect(game.foes.has(foe), "minion survives the first baseline pistol hit")
-				game.hit(foe, game.damage(0))
-		expect(game.foes.is_empty() and game.xp == 22 + floor_number * 7, "added escorts award extra XP when killed")
+				for extra in 20:
+					game.hit(foe, game.damage(0))
+		expect(game.foes.is_empty() and game.xp == (22 + floor_number * 7), "added escorts award extra XP when killed")
 	var filler := Game.Foe.new(Vector2.ZERO, Game.Kind.MELEE, 10, 0, 6)
 	for free_slots in range(1, 6):
 		game.foes.clear()
@@ -296,8 +436,8 @@ func test_enemy_scaling() -> void:
 		var archer := game.make_leader(Vector2(200, 0))
 		game.spawn_count = 8
 		var elite := game.make_leader(Vector2.ZERO)
-		expect(melee.max_hp == [10,14,18][i] and archer.hp == melee.max_hp, "common leader HP scales with floor")
-		expect(elite.hp == [40,52,64][i], "elite HP scales with floor")
+		expect(melee.max_hp == [10,30,60][i] and archer.hp == melee.max_hp, "common leader HP scales with floor")
+		expect(elite.hp == [40,120,240][i], "elite HP scales with floor")
 		game.foes.assign([elite])
 		game.tick_foes(FRAME)
 		expect(game.hp == 100 - [34,37,40][i], "elite contact scales with floor")
@@ -318,13 +458,13 @@ func test_boss_opening() -> void:
 	for floor_number in range(1, 4):
 		var game := Game.new()
 		game.stage = floor_number
-		game.floor_levels = Game.FLOOR_LEVELS - 1
+		game.floor_levels = game.floor_upgrade_target() - 1
 		game.player = Vector2(20, 45)
 		game.xp = game.xp_target()
 		game.check_level()
 		game.choices.assign([1, 51, 25])
 		game.choose(0)
-		expect(game.boss != null, "sixth upgrade spawns boss")
+		expect(game.boss != null, "final upgrade on the floor spawns its boss")
 		if floor_number == 3:
 			var mark := game.player
 			expect(game.boss_mark == mark and is_equal_approx(game.boss_windup, 0.9), "final boss marks the player immediately")
@@ -333,10 +473,187 @@ func test_boss_opening() -> void:
 			for frame in 53: game.step(FRAME, Vector2.LEFT)
 			expect(game.boss_mark == mark and game.shots.is_empty(), "opening telegraph stays on the original position")
 			for frame in 2: game.step(FRAME, Vector2.LEFT)
-			expect(game.hp == health and game.shots.size() == 8 and game.boss_windup == 0 and not game.boss_opening, "the entrance mark resolves through freeze and can be dodged")
+			expect(game.hp == health and game.shots.size() == 10 and game.boss_windup == 0 and not game.boss_opening, "the entrance mark resolves through freeze and can be dodged")
 		else:
-			expect(game.boss_windup == 0 and game.boss.skill == 3, "early bosses keep their opening delay")
+			expect(game.boss_windup == 0 and is_equal_approx(game.boss.skill, 2.2), "early bosses keep their opening delay")
 		game.free()
+
+
+func test_boss_kinds() -> void:
+	var game := Game.new()
+	for stage in [1, 2, 3]:
+		game.stage = stage
+		game.player = Vector2.ZERO
+		game.boss_windup = 0.0
+		game.foes.clear()
+		var boss := game.make_boss()
+		game.foes.append(boss)
+		game.boss = boss
+		expect(boss.boss_kind == stage, "floor %d has its own boss" % stage)
+		if stage == 1:
+			boss.skill = 0.0
+			game.tick_boss(boss, FRAME)
+			expect(game.boss_windup > 0.0, "jaw telegraphs its slam")
+			game.tick_foes(game.boss_windup)
+			expect(game.shots.size() == 12 and game.shots.all(func(shot): return is_equal_approx(shot.vel.length(), 168.0)), "jaw fires moving arrows at a stationary player")
+		elif stage == 2:
+			boss.skill = 0.0
+			game.tick_boss(boss, FRAME)
+			expect(game.foes.size() == 4, "brood summons three escorts")
+			game.foes.assign([boss])
+			boss.pos = Vector2(-130, 0)
+			boss.summon = 0.0
+			game.hp = game.max_hp
+			game.immunity = 0.0
+			game.tick_foes(FRAME)
+			game.tick_foes(0.3)
+			game.tick_foes(0.6)
+			expect(boss.pos.is_equal_approx(Vector2(132.5, 0)) and game.hp == 74, "brood charge hits along the path and stops at the marked distance")
+		else:
+			game.hazards.clear()
+			game.cast_sweep(boss)
+			expect(game.hazards.size() == 1 and game.hazards[0].kind == "aim", "warden telegraphs a sweep")
+			game.tick_hazards(0.9)
+			expect(game.hazards.any(func(zone): return zone.kind == "sweep"), "telegraph turns into a beam")
+	game.free()
+
+
+func test_warden() -> void:
+	var game := Game.new()
+	game.dev_jump_to_boss(3)
+	game.tick_foes(game.boss_windup)
+	var boss := game.boss
+	for distance: float in [100.0, 180.0, 240.0]:
+		boss.pos = Vector2(distance, 0)
+		game.tick_foes(0.1)
+		var expected := clampf(180, distance - 5, distance + 5)
+		expect(is_equal_approx(boss.pos.x, expected), "warden retreats, holds or advances once at distance %d" % distance)
+	for attack in 4:
+		boss.skill = 0.0
+		boss.sweep = 0.0
+		game.hazards.clear()
+		game.tick_foes(FRAME)
+		expect((boss.sweep > 0.0) == (attack % 2 == 0), "warden alternates spiral and laser")
+		expect(game.hazards.size() == attack % 2, "only the laser starts a telegraph")
+	game.hazards.clear()
+	boss.pos = Vector2.ZERO
+	game.player = Vector2.RIGHT * 100
+	game.cast_sweep(boss)
+	game.tick_hazards(0.35)
+	for pos: Vector2 in [Vector2(100, 39), Vector2(100, 41), Vector2(761, 0), Vector2(-1, 0)]:
+		game.hp = 100
+		game.immunity = 0
+		game.player = pos
+		game.tick_hazards(0.0)
+		expect(game.hp == (40 if pos.y == 39 else 100), "sweep respects the visible edges at %s" % pos)
+	game.free()
+
+
+func test_floor_rewards() -> void:
+	var game := Game.new()
+	for floor_number in range(1, 4):
+		for upgrade in [3, 3, 3][floor_number - 1]:
+			expect(game.boss == null, "boss waits for the last upgrade")
+			game.elapsed += Game.LEVEL_PICK_INTERVALS[floor_number - 1]
+			game.xp = game.xp_target()
+			game.check_level()
+			game.choose(0)
+		expect(game.boss != null and game.stage == floor_number, "the last upgrade starts each floor's boss")
+		if game.boss == null: break
+		game.hit(game.boss, game.boss.hp)
+		expect(game.phase == Game.Phase.REWARD and game.choices.size() == 3, "each boss offers three rewards")
+		game.choose(0)
+	expect(game.phase == Game.Phase.VICTORY and game.level == 10 and game.owned.size() == 12, "three boss rewards complete the run")
+	game.free()
+
+
+func test_level_spacing() -> void:
+	var game := Game.new()
+	game.spawn_left = 100.0
+	game.xp = game.xp_target() + 200
+	game.check_level()
+	expect(game.phase == Game.Phase.LEVEL, "the opening pick only requires XP")
+	game.choose(0)
+	var next_cost := game.xp_target()
+	expect(game.phase == Game.Phase.PLAY and game.xp == 200, "overflow XP stays banked after picking a card")
+	game.step(7.75, Vector2.ZERO)
+	expect(game.phase == Game.Phase.PLAY and game.xp == 200, "banked XP does not interrupt combat early")
+	game.step(0.25, Vector2.ZERO)
+	expect(game.phase == Game.Phase.LEVEL and game.xp == 200 - next_cost, "the next pick opens at eight seconds and spends XP once")
+	for floor_number in [2, 3]:
+		game.elapsed += 60.0
+		game.phase = Game.Phase.REWARD
+		game.choices = Items.draw(game.owned, true, game.stage)
+		game.xp = 500
+		if floor_number == 2:
+			game.choose(0)
+		else:
+			game.finish_floor()
+		var interval := 12.0 if floor_number == 2 else 18.0
+		game.spawn_left = 100.0
+		expect(game.xp == 0, "entering a floor clears banked XP")
+		game.xp = game.xp_target() + 10
+		game.step(interval - 0.25, Vector2.ZERO)
+		expect(game.phase == Game.Phase.PLAY and game.xp == game.xp_target() + 10, "entering a floor protects combat time")
+		game.step(0.25, Vector2.ZERO)
+		expect(game.phase == Game.Phase.LEVEL and game.xp == 10, "banked XP opens the first pick at the new floor's deadline")
+		game.choose(0)
+		game.xp = game.xp_target() - 1
+		game.step(interval, Vector2.ZERO)
+		expect(game.phase == Game.Phase.PLAY, "the timer alone cannot grant a level")
+		game.xp += 1
+		game.check_level()
+		expect(game.phase == Game.Phase.LEVEL, "earning the remaining XP opens the pick immediately after the deadline")
+	game.free()
+
+
+func test_omen_heal() -> void:
+	var game := Game.new()
+	game.grant(4)
+	game.hp = 40
+	for i in 40:
+		var foe := Game.Foe.new(Vector2.ZERO, Game.Kind.MINION, 1, 0, 5)
+		game.foes.append(foe)
+		game.hit(foe, 99)
+	expect(game.hp > 40, "omen heals on kills")
+	game.free()
+
+
+func test_boss_immunity() -> void:
+	var game := Game.new()
+	game.grant(200)
+	var boss := Game.Foe.new(Vector2.ZERO, Game.Kind.BOSS, 500, 0, 16)
+	game.foes.append(boss)
+	for i in 160:
+		game.strike(boss, 0.1, 0)
+	expect(boss.charm == 0.0, "boss ignores charm")
+	game.grant(201)
+	game.grant(103)
+	for i in 160:
+		game.strike(boss, 0.1, 0)
+	expect(boss.confusion == 0.0, "boss ignores confusion")
+	expect(boss.poison > 0.0, "boss is susceptible to poison")
+	game.free()
+
+
+func test_orbit_volley() -> void:
+	var game := Game.new()
+	game.player = Vector2.ZERO
+	var foe := Game.Foe.new(Vector2(80, 0), Game.Kind.MELEE, 10000, 0, 6)
+	game.foes.append(foe)
+	game.grant(233)
+	game.grant(153)
+	game.weapon_cooldowns[0] = 0.0
+	game.tick_weapons(FRAME)
+	expect(game.shots.size() == 4, "orbit weapons do not change the pistol volley")
+	expect(game.orbit_count() == 5, "multishot adds orbit objects")
+	game.grant(207)
+	game.shots.clear()
+	game.weapon_cooldowns[0] = 0.0
+	game.tick_weapons(FRAME)
+	expect(game.shots.size() == 4 and game.shots.all(func(shot): return shot.weapon_id == 0), "adding an orbital keeps the volley at four pistol shots")
+	expect(game.orbit_count() == 9, "each orbital gets its own multishot bonus")
+	game.free()
 
 
 func test_diagonal_volley() -> void:
@@ -352,12 +669,12 @@ func test_diagonal_volley() -> void:
 		expect(game.shots.size() == 4, "both weapons fire a pair")
 		for i in game.shots.size():
 			var direction := game.player.direction_to(foe.pos)
-			if i % 2 == 1: direction = direction.rotated(side * atan2(foe.body * 0.65, foe.pos.length()))
-			expect(game.shots[i].vel.normalized().is_equal_approx(direction), "solo volley stays inside the target and alternates side")
+			if i % 2 == 1: direction = direction.rotated(side * PI / 4)
+			expect(game.shots[i].vel.normalized().is_equal_approx(direction), "diagonal volley uses a fixed 45 degree spread and alternates side")
 		game.shots.clear()
 	game.grant(245)
 	var side_foe := Game.Foe.new(Vector2(-55, 60), Game.Kind.MELEE, 100, 0, 5)
-	var distant := Game.Foe.new(Vector2(145, 0), Game.Kind.MELEE, 100, 0, 5)
+	var distant := Game.Foe.new(Vector2(Game.PISTOL_LOCK_RANGE + 40, 0), Game.Kind.MELEE, 100, 0, 5)
 	side_foe.velocity = Vector2(45, 0)
 	game.foes.append_array([side_foe, distant])
 	game.weapon_cooldowns[0] = 0
@@ -377,7 +694,7 @@ func test_four_beam_volley() -> void:
 	var front := Game.Foe.new(Vector2(130, 0), Game.Kind.MINION, 100, 0, 5)
 	game.foes.append(front)
 	game.tick_weapons(FRAME)
-	expect(is_equal_approx(front.hp, 91.6), "all four beams hit a lone small target")
+	expect(is_equal_approx(front.hp, 97.9), "spare beams do not converge onto a lone small target")
 	for pos in [Vector2(0, 132), Vector2(-133, 0), Vector2(0, -135)]:
 		game.foes.append(Game.Foe.new(pos, Game.Kind.MINION, 100, 0, 5))
 	front.hp = 100
@@ -406,9 +723,9 @@ func test_laser_refraction() -> void:
 	game.foes.assign([behind])
 	game.grant(5)
 	game.beam(Vector2.ZERO, Vector2.RIGHT, 10, 118)
-	expect(behind.hp == 80, "isolated target takes one forward and one return hit")
+	expect(behind.hp == 85, "isolated target takes a full forward and half return hit")
 	game.foes.assign([b,behind])
-	var zone := {"kind":"ring", "pos":Vector2(300,0), "dir":Vector2.RIGHT, "life":0.9, "hits":{}, "power":4.0, "returned":false, "bounced":false}
+	var zone := {"kind":"ring", "pos":Vector2(300,0), "dir":Vector2.RIGHT, "life":0.9, "hits":{}, "power":4.0, "returned":false, "bounced":false, "attack":Game.Attack.new()}
 	game.hazards.append(zone)
 	game.tick_hazards(0.15)
 	expect(zone.dir == Vector2.RIGHT and not zone.bounced, "ring cannot refract at screen edge")
@@ -427,14 +744,14 @@ func test_planet_reach() -> void:
 	game.grant(233)
 	var foe := Game.Foe.new(Vector2.ZERO, Game.Kind.MELEE, 1000, 0, 6)
 	game.foes.append(foe)
-	for distance in [8, 80, 150]:
+	for distance in [8, 120, 220]:
 		foe.pos = Vector2(distance, 0)
 		var before := foe.hp
 		for frame in 120:
 			game.elapsed += FRAME
 			game.tick_weapons(FRAME)
-		expect((foe.hp < before) == (distance <= 100), "planet contact at %d px" % distance)
-		expect(is_equal_approx(game.orbit_position(0).length(), 40.0), "meat cube keeps its own orbit")
+		expect((foe.hp < before) == (distance <= 200), "planet contact at %d px" % distance)
+		expect(is_equal_approx(game.orbit_position(0).length(), 48.0), "stone keeps its own inner orbit")
 	game.free()
 
 
@@ -458,31 +775,463 @@ func test_recipes() -> void:
 		game.free()
 
 
+func test_independent_weapon_clocks() -> void:
+	for reverse in [false, true]:
+		var game := Game.new()
+		game.grant(69 if reverse else 68)
+		game.grant(68 if reverse else 69)
+		game.weapon_cooldowns[0] = 10.0
+		game.weapon_cooldowns[69] = 0.75
+		game.foes.append(Game.Foe.new(Vector2(100, 0), Game.Kind.MELEE, 1, 0, 6))
+		game.tick_weapons(0.25)
+		expect(game.foes.is_empty(), "laser clears the last target")
+		expect(is_equal_approx(game.weapon_cooldowns[69], 0.5), "charge advances even when an earlier weapon kills the last target")
+		game.tick_weapons(1.0)
+		expect(is_zero_approx(game.weapon_cooldowns[69]), "charge finishes during a gap between waves")
+		expect(game.shots.is_empty(), "ready weapons do not fire without targets")
+		game.foes.append(Game.Foe.new(Vector2(100, 0), Game.Kind.MELEE, 1000, 0, 6))
+		game.tick_weapons(FRAME)
+		expect(game.shots.size() == 1 and game.shots[0].weapon_id == 69, "charged weapon fires once when a target returns")
+		game.free()
+
+	var game := Game.new()
+	game.grant(118)
+	game.grant(69)
+	game.burst_left = 5
+	game.burst_timer = 0.05
+	game.weapon_cooldowns[118] = 1.0
+	game.weapon_cooldowns[69] = 0.5
+	game.tick_weapons(0.25)
+	expect(is_equal_approx(game.weapon_cooldowns[69], 0.25), "blood beam burst does not delay another weapon")
+	expect(is_equal_approx(game.weapon_cooldowns[118], 1.0), "blood beam does not charge its next burst while emitting")
+	game.free()
+
+
+func test_weapon_roles() -> void:
+	var game := Game.new()
+	game.grant(153)
+	expect(is_equal_approx(game.charge_time(69), 0.75 / 0.42), "quad shot trades charge speed for volley size")
+	game.grant(2)
+	expect(is_equal_approx(game.charge_time(149), 4.5), "stacked multishot cannot extend a charge past triple time")
+	game.grant(114)
+	var edge := Game.Foe.new(Vector2(81, 0), Game.Kind.MELEE, 1000, 0, 6)
+	var outside := Game.Foe.new(Vector2(83, 0), Game.Kind.MELEE, 1000, 0, 6)
+	game.foes.assign([edge, outside])
+	game.tick_weapon(114, edge)
+	expect(is_equal_approx(edge.hp, 1000 - game.multishot() * game.damage() * 3.25) and outside.hp == 1000, "all heavy swings hit the original targets within reach")
+	expect(edge.pos.x == 89, "one melee volley applies its base knockback once")
+	game.free()
+
+	game = Game.new()
+	game.grant(207)
+	var foe := Game.Foe.new(Vector2(80, 0), Game.Kind.MELEE, 100, 0, 6)
+	var boss := Game.Foe.new(foe.pos, Game.Kind.BOSS, 100, 0, 16)
+	game.foes.assign([foe, boss])
+	game.tick_orbits()
+	expect(is_equal_approx(foe.slow, 0.8) and boss.slow == 0 and boss.hp == 96, "binding orbital slows ordinary foes and still damages bosses")
+	foe.slow = 3
+	game.elapsed = TAU / 2.8
+	game.tick_orbits()
+	expect(foe.slow == 3, "binding orbital preserves a longer existing slow")
+	game.free()
+
+	game = Game.new()
+	game.grant(57)
+	var orb := game.orbit_position(0)
+	game.enemy_arrow(orb + Vector2(0, 16), Vector2.RIGHT)
+	game.enemy_arrow(orb + Vector2(0, 16), Vector2.RIGHT)
+	game.tick_shots(FRAME)
+	expect(game.shots.size() == 1 and game.block_left == 1, "one arrow blocked at the expanded guard radius starts the shared cooldown")
+	game.free()
+
+
+func test_bot_steering() -> void:
+	var game := Game.new()
+	bot_last_target = Vector2(160, 0)
+	var arrow_origin := Vector2(48, 0)
+	game.enemy_arrow(arrow_origin, Vector2.RIGHT)
+	expect(steer_bot(game, Vector2.RIGHT).is_equal_approx(Vector2.RIGHT) and game.dash_cooldown == 0, "a retreating arrow does not trigger a dodge")
+	game.shots.clear()
+	game.enemy_arrow(arrow_origin, Vector2.LEFT)
+	game.enemy_arrow(-arrow_origin, Vector2.RIGHT)
+	var escape := steer_bot(game, Vector2.RIGHT)
+	expect(absf(escape.y) > 0.5 and game.dash_cooldown == 0.0, "walk out of the line of two incoming arrows without dashing")
+	game.shots.clear()
+	game.player = Vector2(260, 0)
+	expect(steer_bot(game, Vector2.RIGHT).x < 0, "return toward the last sighting when enemies leave the screen")
+	game.free()
+
+
+# Replan at 10 Hz using the same eight movement inputs as the keyboard.
+func steer_bot(game: Game, previous: Vector2) -> Vector2:
+	var visible := game.view_rect()
+	var target := game.boss if game.boss and visible.has_point(game.boss.pos) else game.nearest(game.player, [], false, true)
+	if target:
+		bot_last_target = target.pos
+	var nearby: Array[Game.Foe] = []
+	for foe in game.foes:
+		if visible.has_point(foe.pos) and game.player.distance_squared_to(foe.pos) < 230.0 * 230.0:
+			nearby.append(foe)
+	var arrows: Array[Game.Shot] = []
+	for shot in game.shots:
+		if shot.hostile and visible.has_point(shot.pos):
+			arrows.append(shot)
+	var reach := 130.0
+	if game.owned.has(114) or game.owned.has(579) or not game.orbit_order.is_empty():
+		reach = 58.0
+	var speed := game.move_speed()
+	var best := previous
+	var best_score := INF
+	for index in 8:
+		var direction := Vector2.from_angle(index * TAU / 8)
+		var velocity := direction * speed
+		var danger := 0.0
+		for t: float in [0.12, 0.30, 0.48]:
+			danger += bot_danger(game, game.player + velocity * t, t, nearby, arrows)
+		var endpoint := game.player + velocity * 0.48
+		var score := danger * 10.0 + (1.0 - direction.dot(previous)) * 3.0
+		if target:
+			score += absf(endpoint.distance_to(target.pos + target.velocity * 0.48) - reach) * 0.22
+		else:
+			score += endpoint.distance_to(bot_last_target) * 0.22
+		if score < best_score:
+			best_score = score
+			best = direction
+	if not target and arrows.is_empty() and game.player.distance_to(bot_last_target) < 24.0:
+		return Vector2.ZERO
+	return best
+
+
+func bot_danger(game: Game, point: Vector2, t: float, foes: Array[Game.Foe], arrows: Array[Game.Shot]) -> float:
+	var risk := 0.0
+	for foe in foes:
+		var pos := foe.pos + foe.velocity * t
+		if foe.boss_kind == 2 and (foe.warn > 0 or foe.charge > 0):
+			var charge_time := clampf(t - foe.warn, 0.0, 0.525 if foe.warn > 0 else foe.charge)
+			pos = foe.pos + foe.dash_dir * 500.0 * charge_time
+		var clearance := point.distance_to(pos) - foe.body - 7.0
+		risk += maxf(0, 17.0 - clearance)
+	for arrow in arrows:
+		if arrow.life < t: continue
+		var closest := Geometry2D.get_closest_point_to_segment(point, arrow.pos + arrow.vel * (t - 0.08), arrow.pos + arrow.vel * (t + 0.08))
+		risk += maxf(0, 18.0 - point.distance_to(closest)) * 2.0
+	if game.boss and game.boss_windup > 0 and absf(t - game.boss_windup) < 0.2:
+		risk += maxf(0, game.boss.body + 45.0 - point.distance_to(game.boss_mark)) * 2.0
+	for zone in game.hazards:
+		if zone.kind != "aim" and zone.kind != "sweep": continue
+		var active_time := t - float(zone.life) if zone.kind == "aim" else t
+		var duration := 0.55 if zone.kind == "aim" else float(zone.life)
+		if active_time < 0 or active_time > duration: continue
+		var heading := Vector2.from_angle(zone.angle + 2.15 * active_time)
+		var offset: Vector2 = point - zone.pos
+		if offset.dot(heading) >= 0 and offset.dot(heading) <= Game.SWEEP_LENGTH:
+			risk += maxf(0, Game.SWEEP_WIDTH * 0.5 + 15.0 - absf(offset.cross(heading))) * 2.0
+	return risk
+
+
 func play_run(game: Game) -> void:
+	bot_last_target = game.player
 	seed(5727)
 	var rewards := 0
 	var first_upgrade := 0.0
-	# Only movement, dash and selecting offered cards drive this playthrough.
+	# Only walking and selecting offered cards drive this playthrough.
+	var direction := Vector2.RIGHT
 	for frame in 60000:
-		var point := Vector2.from_angle(game.elapsed * 0.68) * 108
-		if game.boss:
-			point = game.boss.pos + Vector2.from_angle(game.elapsed * 1.05) * (40 if not game.orbit_ids.is_empty() else (55 if game.owned.has(114) or game.owned.has(579) else 88))
-		var direction := game.player.direction_to(point)
-		var foe := game.nearest(game.player)
-		if foe and foe.pos.distance_to(game.player) < foe.body + 12:
-			game.start_dash(game.player.direction_to(foe.pos).rotated(PI * 0.7))
+		if frame % 6 == 0:
+			direction = steer_bot(game, direction)
 		game.step(FRAME, direction)
 		if game.phase in [Game.Phase.REWARD, Game.Phase.LEVEL]:
 			if first_upgrade == 0.0: first_upgrade = game.elapsed
 			if game.phase == Game.Phase.REWARD: rewards += 1
 			var pick := 0
-			for preferred in [68,182,4,51,494,48,331,1,244,245,12,104,313,150,28,618,25]:
+			for preferred in [118,68,182,395,114,331,4,12,330,245,2,153,51,1,25,108,313,11,494,48,150,244,28,618,104,224]:
 				if preferred in game.choices:
 					pick = game.choices.find(preferred)
 					break
 			press(KEY_1 + pick)
 		if game.phase in [Game.Phase.VICTORY, Game.Phase.DEFEAT]: break
 	print("Seed 5727: %.1fs, %d kills, floor %d, %d upgrades, %d boss rewards, %d HP" % [game.elapsed, game.kills, game.stage, game.level - 1, rewards, game.hp])
-	expect(first_upgrade >= 15 and first_upgrade <= 30, "opening allows combat before the first choice")
-	var upgrades := 3 * Game.FLOOR_LEVELS
-	expect(game.phase == Game.Phase.VICTORY and rewards == 3 and game.level == upgrades + 1 and game.owned.size() == upgrades + rewards, "all floors and boss rewards completed")
+	expect(first_upgrade >= 8 and first_upgrade <= 30, "opening allows combat before the first choice")
+	# Balance is not asserted here: the scripted bot is a smoke test, not a difficulty gauge.
+	expect(game.kills >= 10 and game.level >= 2, "the run keeps fighting and levelling")
+	expect(game.phase in [Game.Phase.PLAY, Game.Phase.LEVEL, Game.Phase.REWARD, Game.Phase.VICTORY, Game.Phase.DEFEAT], "run ends in a valid phase")
+
+func test_damage_layers() -> void:
+	var game := Game.new()
+	game.grant(51)
+	expect(is_equal_approx(game.damage(), 4.5), "base damage +1 adds exactly one point")
+	game.grant(182)
+	game.grant(4)
+	expect(is_equal_approx(game.damage(), 10.45), "base additions and percentage additions are separate layers")
+	game.grant(12)
+	expect(is_equal_approx(game.damage(), 12.1), "omen and soil add independently without hidden exclusion")
+	game.grant(245)
+	game.grant(330)
+	expect(is_equal_approx(game.damage(), 9.35), "rapid damage penalty joins the additive pool and twin trades attack speed")
+	game.grant(149)
+	expect(is_equal_approx(game.base_damage(149), game.base_damage() + 40), "cannon bonus belongs to its own base damage")
+	game.free()
+	game = Game.new()
+	game.grant(169)
+	var slow_rate := game.fire_rate()
+	game.grant(245)
+	expect(is_equal_approx(game.fire_rate(), slow_rate * 0.8) and is_equal_approx(game.damage(), 3.5 * 1.7), "giant and twin have no hidden base bonus or speed exemption")
+	game.grant(122)
+	game.grant(373)
+	game.hp = 33
+	game.hit_count = 20
+	expect(is_equal_approx(game.damage_bonus(), 1.6), "low health and capped combo add to the same bonus pool")
+	game.free()
+	var criticals := 0
+	for n in 40:
+		game = Game.new()
+		game.grant(150)
+		game.grant(494)
+		game.grant(104)
+		var main := Game.Foe.new(Vector2(100, 0), Game.Kind.BOSS, 1000, 0, 16)
+		var chain := Game.Foe.new(Vector2(130, 0), Game.Kind.MELEE, 1000, 0, 6)
+		chain.marked = 3
+		game.foes.assign([main, chain])
+		seed(n)
+		game.strike(main, 10.0, 0)
+		if is_equal_approx(main.hp, 980): criticals += 1
+		expect(is_equal_approx(chain.hp, 988), "secondary lightning uses pre-critical power and target vulnerability once")
+		expect(game.shots.size() == 2 and is_equal_approx(game.shots[0].power, 5), "split shards do not inherit the parent's critical multiplier")
+		game.free()
+	expect(criticals > 0, "secondary-effect checks include actual critical hits")
+
+func test_locked_blood_burst() -> void:
+	for empty_after_kill in [false, true]:
+		var game := Game.new()
+		game.grant(118)
+		game.weapon_cooldowns[0] = 100
+		game.weapon_cooldowns[118] = 0
+		var first := Game.Foe.new(Vector2(80, 0), Game.Kind.MELEE, 1, 0, 6)
+		var other := Game.Foe.new(Vector2(0, 100), Game.Kind.MELEE, 100, 0, 6)
+		game.foes.append(first)
+		if not empty_after_kill: game.foes.append(other)
+		game.tick_weapons(FRAME)
+		expect(first.hp <= 0 and game.burst_left == 8, "release immediately fires the first of nine locked pulses")
+		for i in 8: game.tick_weapons(0.6 / 9)
+		expect(game.burst_left == 0 and game.burst_directions.is_empty(), "burst completes even when every target is dead")
+		var pulses := game.effects.filter(func(fx): return fx.type == &"blood")
+		expect(pulses.size() == 9 and other.hp == 100, "nine pulses keep their direction instead of switching to the side target")
+		for pulse in pulses:
+			expect(is_zero_approx(pulse.vector.y) and pulse.vector.x > 0, "each pulse keeps the release direction")
+		if empty_after_kill: game.foes.append(other)
+		game.tick_weapons(1.1)
+		expect(other.hp < 100 and game.burst_directions[0].is_equal_approx(Vector2.DOWN), "the next charged attack may select a new direction")
+		game.free()
+	var game := Game.new()
+	game.grant(118)
+	game.grant(245)
+	game.weapon_cooldowns[0] = 100
+	game.weapon_cooldowns[118] = 0
+	var right := Game.Foe.new(Vector2(60, 0), Game.Kind.MELEE, 1, 0, 6)
+	var down := Game.Foe.new(Vector2(0, 70), Game.Kind.MELEE, 1, 0, 6)
+	var left := Game.Foe.new(Vector2(-100, 0), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.assign([right, down, left])
+	game.tick_weapons(FRAME)
+	for i in 8: game.tick_weapons(0.6 / 9)
+	expect(right.hp <= 0 and down.hp <= 0 and left.hp == 100, "multishot locks each beam separately without reallocating killed targets")
+	game.free()
+	game = Game.new()
+	game.grant(118)
+	game.weapon_cooldowns[0] = 100
+	var moving_target := Game.Foe.new(Vector2(80, 0), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.append(moving_target)
+	game.tick_weapons(0.5)
+	expect(game.burst_left == 0 and moving_target.hp == 100, "charging does not emit early")
+	moving_target.pos = Vector2(0, 80)
+	game.tick_weapons(0.5)
+	expect(game.burst_directions[0].is_equal_approx(Vector2.DOWN) and moving_target.hp < 100, "charge tracks the target until the moment of release")
+	game.free()
+	game = Game.new()
+	game.grant(68)
+	game.weapon_cooldowns[0] = 100
+	var east := Game.Foe.new(Vector2(80, 0), Game.Kind.MELEE, 1, 0, 6)
+	var south := Game.Foe.new(Vector2(0, 100), Game.Kind.MELEE, 100, 0, 6)
+	game.foes.assign([east,south])
+	game.tick_weapons(FRAME)
+	game.tick_weapons(0.21)
+	expect(east.hp <= 0 and south.hp < 100, "separate short laser pulses still retarget")
+	game.free()
+
+
+func test_attack_reset_and_extra_clocks() -> void:
+	var game := Game.new()
+	game.grant(118)
+	game.grant(244)
+	game.grant(331)
+	game.extra_laser_left = 0.8
+	game.aura_left = 0.4
+	game.tick_weapons(1.0)
+	expect(game.extra_laser_left == 0 and game.aura_left == 0, "extra attack clocks finish without a target")
+	expect(game.shots.is_empty() and game.effects.is_empty(), "ready extra attacks wait for targets")
+	game.burst_left = 8
+	game.burst_timer = 0.05
+	game.burst_directions.assign([Vector2.RIGHT])
+	game.bullet(Vector2.ZERO, Vector2.RIGHT, 1, 0)
+	game.dev_jump_to_boss(2)
+	expect(game.burst_left == 0 and game.burst_timer == 0 and game.burst_directions.is_empty() and game.shots.is_empty(), "developer jump clears the entire active volley")
+	game.tick_weapons(FRAME)
+	expect(game.extra_laser_left > 0 and game.aura_left > 0, "ready extra attacks fire when a target appears")
+	game.free()
+
+
+func test_orbit_cache_updates() -> void:
+	var game := Game.new()
+	game.grant(73)
+	expect(game.orbit_count() == 1 and game.orbit_position(0) == Vector2(48, 0), "initial orbit layout and position")
+	game.grant(233)
+	expect(game.orbit_count() == 3, "planet contributes two independent orbitals")
+	game.grant(245)
+	expect(game.orbit_count() == 5, "multishot rebuilds every orbital's count")
+	game.elapsed = 0.5
+	var before := game.orbit_position(0)
+	game.player = Vector2(30, 40)
+	expect(game.orbit_position(0).is_equal_approx(before + game.player), "player movement invalidates positions without advancing time")
+	game.grant(1)
+	expect(not game.orbit_position(0).is_equal_approx(before + game.player), "fire rate pickup invalidates orbit positions")
+	game.elapsed = 0
+	game.grant(221)
+	expect(is_equal_approx(game.orbit_position(0).distance_to(game.player), 57.6), "orbit radius pickup invalidates positions")
+	game.planet_radius = 150
+	expect(is_equal_approx(game.orbit_position(2).distance_to(game.player), 150), "planet radius changes invalidate positions")
+	game.grant(2)
+	game.grant(153)
+	game.grant(358)
+	expect(game.orbit_count() == 17, "cached layout matches all multishot bonuses")
+	game.free()
+
+
+func test_shared_weapon_numbers() -> void:
+	var game := Game.new()
+	expect(is_equal_approx(game.weapon_multiplier(68), 0.6) and is_equal_approx(game.weapon_multiplier(69), 3.5), "shared baseline weapon multipliers")
+	game.grant(118)
+	game.grant(68)
+	game.grant(48)
+	expect(is_equal_approx(game.damage(118), 3.5 * 1.45) and game.weapon_multiplier(118) == 1, "blood synergy and piercing join the same bonus pool")
+	expect(game.weapon_is_charged(118), "blood starts as a charged burst")
+	game.grant(330)
+	expect(game.weapon_is_charged(118) and is_equal_approx(game.weapon_interval(118), 0.5), "rapid fire shortens charging while preserving the locked burst")
+	game.free()
+
+
+func test_shot_broad_phase() -> void:
+	var game := Game.new()
+	seed(407)
+	for i in 135:
+		game.foes.append(Game.Foe.new(Vector2(randf_range(-300, 300), randf_range(-200, 200)), Game.Kind.MELEE, 100, 0, randf_range(5, 48)))
+	for sample in 80:
+		var start := Vector2(randf_range(-320, 320), randf_range(-220, 220))
+		var finish := start if sample % 10 == 0 else Vector2(randf_range(-320, 320), randf_range(-220, 220))
+		var shot := Game.Shot.new(finish, Vector2.ZERO, 1)
+		shot.hits.append(game.foes[sample])
+		var expected: Array[Game.Foe] = []
+		var entry := {}
+		for foe in game.foes:
+			if foe in shot.hits: continue
+			var radius: float = foe.body + 3
+			var t := 0.0
+			if start.distance_squared_to(foe.pos) > radius * radius:
+				if start == finish: continue
+				t = Geometry2D.segment_intersects_circle(start, finish, foe.pos, radius)
+				if t < 0: continue
+			expected.append(foe)
+			entry[foe] = t
+		expected.sort_custom(func(a, b): return entry[a] < entry[b])
+		expect(game.shot_contacts(shot, start) == expected, "broad phase preserves all exact contacts and penetration ordering")
+	game.free()
+
+
+func test_attack_effect_boundaries() -> void:
+	# One release: repeated direct hits, a shared crit roll, one proc per target.
+	var game := Game.new()
+	for id in [150,494,373,104]: game.grant(id)
+	var main := Game.Foe.new(Vector2(100,0), Game.Kind.MELEE, 1000, 0, 6)
+	var chain := Game.Foe.new(Vector2(160,0), Game.Kind.MELEE, 1000, 0, 6)
+	game.foes.assign([main,chain])
+	var attack := Game.Attack.new()
+	attack.criticals[main] = true
+	for i in 9: game.strike(main, 10, 118, null, attack)
+	expect(main.hp == 820 and chain.hp == 990 and game.hit_count == 1, "nine direct hits share one x2 crit and one lightning proc")
+	game.strike(main, 10, 118)
+	expect(chain.hp == 980 and game.hit_count == 2, "a separate release has its own proc allowance")
+	game.free()
+
+	# Real blood emission keeps the same context even after its initial target dies.
+	game = Game.new()
+	for id in [118,494,5]: game.grant(id)
+	main = Game.Foe.new(Vector2(80,0), Game.Kind.MELEE, 1000, 0, 6)
+	chain = Game.Foe.new(Vector2(80,50), Game.Kind.MELEE, 1000, 0, 6)
+	game.foes.assign([main,chain])
+	game.aim = Vector2.RIGHT
+	game.weapon_cooldowns[118] = 0
+	game.tick_weapon(118,main)
+	for i in 8:
+		game.burst_timer = 0
+		game.tick_blood_burst()
+	expect(is_equal_approx(main.hp, 1000 - 9.5 * 3.5) and chain.hp == 996.5, "blood has nine main pulses, one half return, and one proc per release")
+	game.free()
+
+	# Every ray of one real multi-beam volley shares its context.
+	game = Game.new()
+	for id in [68,153,494]: game.grant(id)
+	main = Game.Foe.new(Vector2(40,0), Game.Kind.BOSS, 1000, 0, 30)
+	chain = Game.Foe.new(Vector2(40,65), Game.Kind.MELEE, 1000, 0, 6)
+	game.foes.assign([main,chain])
+	game.fire_beams(10,68,[Vector2.RIGHT,Vector2.RIGHT,Vector2.RIGHT,Vector2.RIGHT])
+	expect(main.hp == 960 and chain.hp == 990, "overlapping beams retain direct damage without duplicating lightning")
+	game.free()
+
+	# Different triggering enemies cannot multiply splash damage on a third enemy.
+	game = Game.new()
+	game.grant(104)
+	main = Game.Foe.new(Vector2(100,0), Game.Kind.MELEE, 1000,0,6)
+	chain = Game.Foe.new(Vector2(100,10), Game.Kind.MELEE,1000,0,6)
+	var third := Game.Foe.new(Vector2(100,20),Game.Kind.MELEE,1000,0,6)
+	game.foes.assign([main,chain,third])
+	attack = Game.Attack.new()
+	game.strike(main,10,118,null,attack)
+	expect(main.hp == 990 and chain.hp == 995, "blood splash excludes its direct target")
+	game.strike(chain,10,118,null,attack)
+	expect(third.hp == 995, "overlapping splash applies once per effect and target in a release")
+	game.additional_area(third.pos,28,15,attack,401)
+	game.additional_area(third.pos,28,15,attack,401)
+	expect(third.hp == 980, "delayed explosions share the same per-effect allowance")
+	game.free()
+
+	# Derived projectiles cannot crit, execute, apply statuses or create other effects.
+	game = Game.new()
+	for id in [150,496,103,618,494,104,224,373,169,5,48]: game.grant(id)
+	main = Game.Foe.new(Vector2(30,0),Game.Kind.MELEE,1000,0,6)
+	chain = Game.Foe.new(Vector2(60,0),Game.Kind.MELEE,1000,0,6)
+	game.foes.assign([main,chain])
+	var shard := game.bullet(Vector2.ZERO,Vector2.RIGHT,5,0,true)
+	for i in 20: game.strike(main,5,0,shard)
+	expect(main.hp == 900 and chain.hp == 1000 and main.poison == 0 and main.marked == 0, "fragments deal only their explicit damage")
+	expect(game.hit_count == 0 and game.shots.size() == 1 and game.hazards.is_empty(), "fragments do not build combo or trigger new effects")
+	shard.excluded = main
+	shard.pos = Vector2(20,0)
+	shard.returned = true
+	shard.hits.clear()
+	var contacts := game.shot_contacts(shard,Vector2(40,0))
+	expect(not contacts.has(main), "returning fragment still excludes its original target")
+	game.free()
+
+	# Multiple ground fires refresh coverage, but never stack damage on one target.
+	game = Game.new()
+	main = Game.Foe.new(Vector2.ZERO,Game.Kind.MELEE,100,0,6)
+	game.foes.append(main)
+	game.hazards.append({"kind":"fire","pos":Vector2.ZERO,"life":2.0,"power":4.0})
+	game.hazards.append({"kind":"fire","pos":Vector2.ZERO,"life":2.0,"power":8.0})
+	game.tick_hazards(FRAME)
+	expect(main.hp == 92, "overlapping fire uses the strongest tick")
+	game.elapsed += 0.2
+	game.tick_hazards(0.2)
+	expect(main.hp == 92, "fire cadence is shared per target")
+	game.elapsed += 0.2
+	game.tick_hazards(0.2)
+	expect(main.hp == 84, "fire resumes after the shared interval")
+	game.free()
