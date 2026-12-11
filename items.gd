@@ -95,7 +95,7 @@ static func draw(owned: Dictionary, boss_reward: bool, stage: int) -> Array[int]
 		available[tier(id)].erase(id)
 	var cards: Array[int] = []
 	var reserve := 3 + (3 - stage)
-	# Reserve legendary passives for the remaining boss rewards.
+	# Keep the normal-upgrade gold pool on its existing per-floor budget.
 	if not boss_reward:
 		var gold_passives: Array = available[2].filter(func(id): return not WEAPONS.has(id))
 		if gold_passives.size() <= reserve:

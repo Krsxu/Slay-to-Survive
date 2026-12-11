@@ -731,9 +731,6 @@ func grant(id: int) -> void:
 func finish_floor() -> void:
 	if phase != Phase.REWARD: return
 	choices.clear()
-	if stage == 3:
-		phase = Phase.VICTORY
-		return
 	stage += 1
 	xp = 0
 	next_level_pick = elapsed + LEVEL_PICK_INTERVALS[stage - 1]
@@ -922,8 +919,12 @@ func hit(foe: Foe, amount: float) -> void:
 		clear_foes()
 		shots.clear()
 		hazards.clear()
-		phase = Phase.REWARD
-		choices = Items.draw(owned, true, stage)
+		if stage == 3:
+			choices.clear()
+			phase = Phase.VICTORY
+		else:
+			phase = Phase.REWARD
+			choices = Items.draw(owned, true, stage)
 		play_sound(&"level", -8)
 		return
 	xp += foe.xp_reward

@@ -180,7 +180,7 @@ func test_pools() -> void:
 		var owned := {}
 		var weapons := [0]
 		for stage in range(1, 4):
-			for roll_index in range(Game.UPGRADES_PER_FLOOR[stage - 1] + 1):
+			for roll_index in range(Game.UPGRADES_PER_FLOOR[stage - 1] + int(stage < 3)):
 				var reward := roll_index == Game.UPGRADES_PER_FLOOR[stage - 1]
 				var cards := Items.draw(owned, reward, stage)
 				expect(cards.size() == 3, "three choices even at full capacity")
@@ -667,10 +667,16 @@ func test_floor_rewards() -> void:
 			take_offer(game, 0)
 		expect(game.boss != null and game.stage == floor_number, "the last upgrade starts each floor's boss")
 		if game.boss == null: break
+		var build := game.owned.duplicate()
 		game.hit(game.boss, game.boss.hp)
-		expect(game.phase == Game.Phase.REWARD and game.choices.size() == 3, "each boss offers three rewards")
-		take_offer(game, 0)
-	expect(game.phase == Game.Phase.VICTORY and game.level == 10 and game.weapon_cooldowns.size() <= Items.WEAPON_LIMIT, "three boss rewards complete the run")
+		if floor_number < 3:
+			expect(game.phase == Game.Phase.REWARD and game.choices.size() == 3, "each intermediate boss offers three rewards")
+			take_offer(game, 0)
+		else:
+			expect(game.phase == Game.Phase.VICTORY and game.choices.is_empty(), "final boss goes straight to victory")
+			game.choose(0)
+			expect(game.owned == build and game.boss == null and game.foes.is_empty(), "victory preserves the combat build and clears the arena")
+	expect(game.phase == Game.Phase.VICTORY and game.level == 10 and game.weapon_cooldowns.size() <= Items.WEAPON_LIMIT, "two boss rewards and the final kill complete the run")
 	game.free()
 
 

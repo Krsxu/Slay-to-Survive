@@ -50,6 +50,6 @@ func fight(floor_number: int, test_seed: int, orbit: bool, equipped: bool) -> vo
 				direction = steer_bot(g, direction)
 		g.step(FRAME, direction)
 		if g.phase != Game.Phase.PLAY: break
-	var result := "won" if g.phase == Game.Phase.REWARD else ("lost" if g.phase == Game.Phase.DEFEAT else "timeout")
+	var result := "won" if g.phase in [Game.Phase.REWARD, Game.Phase.VICTORY] else ("lost" if g.phase == Game.Phase.DEFEAT else "timeout")
 	print("%d,%d,%s,%s,%s,%.2f,%d,%.1f,%d,%.2f" % [floor_number,test_seed,"orbit" if orbit else "dodge",equipped,result,g.elapsed,g.hp,maxf(0,enemy.hp),g.peak,g.burn_damage])
 	g.free()
