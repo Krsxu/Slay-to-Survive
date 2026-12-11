@@ -18,6 +18,7 @@ const RED := Color("#fb846f")
 const LASER_HEIGHT := Vector2(0, -8)
 const RING_TILE := Rect2(352, 96, 64, 64)
 const COURT = preload("res://assets/windcourt.png")
+const MOBS = preload("res://assets/monsters.png")
 
 @onready var game := get_parent() as Game
 var camera := Vector2.ZERO
@@ -90,6 +91,10 @@ func _draw() -> void:
 				var lane_end := pos + Vector2(zone.dir) * float(zone.length)
 				var lane_width: float = float(zone.get("width", 46.0))
 				draw_line(pos, lane_end, Color(RED, 0.30), lane_width)
+			"eyebeam":
+				var ebeam := Vector2.from_angle(float(zone.angle))
+				draw_line(pos, pos + ebeam * 700.0, Color("#9fd8ff", 0.30), 14.0)
+				draw_line(pos, pos + ebeam * 700.0, PAPER, 4.0)
 			"aim":
 				var aim_dir := Vector2.from_angle(float(zone.angle))
 				var pulse := 0.25 + 0.2 * sin(game.elapsed * 18.0)
@@ -269,7 +274,20 @@ func draw_foe(foe: Game.Foe) -> void:
 	var size := Vector2(16, 16)
 	var source := Vector2(432 + frame * 16, 88)
 	var tint := Color("#afbed8")
+	var sheet: Texture2D = ART
 	match foe.kind:
+		Game.Kind.SLIME:
+			source = Vector2((frame % 2) * 16, 0)
+			tint = Color("#bff0a8")
+			sheet = MOBS
+		Game.Kind.IMP:
+			source = Vector2((2 + frame % 2) * 16, 0)
+			tint = Color("#ffb4a2")
+			sheet = MOBS
+		Game.Kind.EYE:
+			source = Vector2((4 + frame % 2) * 16, 0)
+			tint = Color("#d8ecff")
+			sheet = MOBS
 		Game.Kind.MINION:
 			tint = Color("#9ba995")
 		Game.Kind.ARCHER:
@@ -306,7 +324,7 @@ func draw_foe(foe: Game.Foe) -> void:
 	var zoom := 0.8 if foe.kind == Game.Kind.MINION else 1.0
 	if foe.kind == Game.Kind.BOSS:
 		zoom = 3.0 if foe.boss_kind <= 0 else [3.0, 7.0, 6.0][foe.boss_kind - 1]
-	sprite(at + Vector2(0, 1 - lift), source, size, tint, facing, zoom)
+	sprite(at + Vector2(0, 1 - lift), source, size, tint, facing, zoom, sheet)
 	if foe.kind == Game.Kind.ARCHER:
 		if foe.bow_draw_left > 0.0:
 			var pull := 1.0 - foe.bow_draw_left / Game.BOW_DRAW_TIME
@@ -319,6 +337,17 @@ func draw_foe(foe: Game.Foe) -> void:
 			draw_set_transform(Vector2.ZERO)
 		else:
 			sprite(at + Vector2(6 * facing, 0), Vector2(289, 195), Vector2(14, 26), tint, facing, 0.55)
+	if foe.kind == Game.Kind.EYE:
+		var eye_center := at + Vector2(0, -8)
+		var eye_dir := Vector2.from_angle(foe.aim.angle())
+		if foe.warn > 0.0:
+			draw_line(eye_center, eye_center + eye_dir * 700.0, Color("#9fd8ff", 0.35), 4.0)
+		if foe.charge > 0.0:
+			var charge_t := 1.0 - foe.charge / 0.2
+			# Wind-up: the line thickens and a hot core grows until the beam fires.
+			draw_line(eye_center, eye_center + eye_dir * 700.0, Color("#9fd8ff", 0.18 + 0.55 * charge_t), 4.0 + 8.0 * charge_t)
+			draw_arc(eye_center, 9.0 + charge_t * 14.0, 0, TAU, 20, Color("#9fd8ff", 0.6 + 0.35 * charge_t), 2.0 + 1.5 * charge_t)
+			draw_circle(eye_center, 3.0 + 4.0 * charge_t, Color(1.0, 1.0, 1.0, 0.35 + 0.5 * charge_t))
 	if foe.kind == Game.Kind.ELITE:
 		bar(Rect2(at + Vector2(-9, -26), Vector2(18, 4)), float(foe.hp) / foe.max_hp, 73)
 	if foe.kind == Game.Kind.BOSS:
@@ -331,6 +360,9 @@ func draw_foe(foe: Game.Foe) -> void:
 
 
 func draw_hero() -> void:
+	if game.shield_left > 0.0 or game.unicorn_left > 0.0:
+		var ring := Color(1.0, 1.0, 1.0, 0.5 if game.unicorn_left > 0.0 else 0.35)
+		draw_arc((game.player - camera).round(), 20.0, 0, TAU, 24, ring, 2.0)
 	var at: Vector2 = (game.player - camera).round()
 	icon(81, at, 20.0, Color(0.23, 0.23, 0.28, 0.64))
 	var tint := Color("#c8fded")
@@ -595,9 +627,9 @@ func sprite_frame(texture: Texture2D, source: Rect2, at: Vector2, size: Vector2,
 	draw_set_transform(Vector2.ZERO)
 
 
-func sprite(at: Vector2, source: Vector2, size: Vector2, tint: Color, facing := 1.0, zoom := 1.0) -> void:
+func sprite(at: Vector2, source: Vector2, size: Vector2, tint: Color, facing := 1.0, zoom := 1.0, sheet: Texture2D = ART) -> void:
 	draw_set_transform(at, 0.0, Vector2(facing, 1.0) * zoom)
-	draw_texture_rect_region(ART, Rect2(Vector2(-size.x * 0.5, -size.y), size), Rect2(source, size), tint)
+	draw_texture_rect_region(sheet, Rect2(Vector2(-size.x * 0.5, -size.y), size), Rect2(source, size), tint)
 	draw_set_transform(Vector2.ZERO)
 
 

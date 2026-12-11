@@ -797,3 +797,108 @@ msgstr ", "
 
 msgid "："
 msgstr ": "
+
+msgid "十字芒"
+msgstr "Cross Ray"
+
+msgid "命中时 25% 概率向四方各射一发"
+msgstr "25% chance on hit: fire in 4 directions"
+
+msgid "每发造成 50% 伤害"
+msgstr "Each shot deals 50% damage"
+
+msgid "寸劲"
+msgstr "Inch Strike"
+
+msgid "贴脸伤害 ×2，60~200 px 递减"
+msgstr "Point-blank x2, decaying with distance"
+
+msgid "超过 200 px 只剩 50%"
+msgstr "Beyond 200 px only 50%"
+
+msgid "后瞳"
+msgstr "Rear Eye"
+
+msgid "每次攻击额外向背后射一发"
+msgstr "Each attack fires a shot backwards"
+
+msgid "造成 50% 伤害"
+msgstr "Deals 50% damage"
+
+msgid "护心鳞"
+msgstr "Heart Scale"
+
+msgid "单次受到的伤害不超过"
+msgstr "A single hit cannot exceed"
+
+msgid "最大生命的 15%"
+msgstr "15% of max HP"
+
+msgid "站位"
+msgstr "Positioning"
+
+msgid "余晖"
+msgstr "Afterglow"
+
+msgid "受伤后获得 2 秒护盾"
+msgstr "Gain a 2 s shield after taking damage"
+
+msgid "冷却 8 秒"
+msgstr "8 s cooldown"
+
+msgid "基石"
+msgstr "Bedrock"
+
+msgid "所有属性下降效果无效"
+msgstr "Stat-down effects are ignored"
+
+msgid "霜触"
+msgstr "Frost Touch"
+
+msgid "命中时 10% 概率冻结 1.5 秒"
+msgstr "10% chance on hit to freeze for 1.5 s"
+
+msgid "首领免疫"
+msgstr "Bosses are immune"
+
+msgid "却矢"
+msgstr "Arrow Ward"
+
+msgid "面朝方向挡下敌箭"
+msgstr "Blocks arrows from the front"
+
+msgid "每 0.5 秒最多 1 支"
+msgstr "At most one every 0.5 s"
+
+msgid "悬针"
+msgstr "Hover Dart"
+
+msgid "子弹悬停 0.35 秒后飞出"
+msgstr "Shots hover for 0.35 s, then launch"
+
+msgid "回环"
+msgstr "Loop"
+
+msgid "子弹飞出屏幕后从对侧穿回"
+msgstr "Shots wrap to the opposite edge"
+
+msgid "最多 2 次"
+msgstr "Up to 2 times"
+
+msgid "白角"
+msgstr "White Horn"
+
+msgid "每 12 秒获得 1 秒无敌"
+msgstr "Gain 1 s of invulnerability every 12 s"
+
+msgid "无敌时撞伤敌人"
+msgstr "Contact hurts enemies while invulnerable"
+
+msgid "环爆"
+msgstr "Ring Burst"
+
+msgid "每 6 秒向四周爆发 10 发"
+msgstr "Burst 10 shots around you every 6 s"
+
+msgid "每发 80% 伤害"
+msgstr "Each shot deals 80% damage"
