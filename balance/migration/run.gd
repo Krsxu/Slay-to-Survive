@@ -25,7 +25,7 @@ func select_card(g: Game) -> int:
 		if id == 330: score = 90 if g.owned.has(118) or g.owned.has(68) else 20
 		if id == 68 and g.owned.has(118): score = 90
 		if id == 118 and g.owned.has(68): score = 95
-		if id in [108,25,129,313,11,327]:
+		if id in [108,25,129,313,11]:
 			score = 60 if offensive >= 2 else 15
 			if g.hp < g.max_hp * 0.45: score += 45
 			if id == 108: score += 10
@@ -33,6 +33,12 @@ func select_card(g: Game) -> int:
 			best = score
 			selected = index
 	return selected
+
+# The comparison tool also copies this runner into older game versions.
+func pick_for_comparison(g: Game, pick: int) -> void:
+	g.choose(pick)
+	var pending = g.get("pending_weapon")
+	if pending != null and pending != -1: g.choose(0)
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -54,11 +60,11 @@ func _initialize() -> void:
 			var pick := select_card(g)
 			if g.phase == Game.Phase.LEVEL:
 				picks.append([g.stage,g.elapsed,g.elapsed-entry,g.choices[pick],g.choices.duplicate()])
-				g.choose(pick)
+				pick_for_comparison(g, pick)
 				if g.boss: bosses.append([g.stage,g.elapsed,g.elapsed-entry,g.hp,g.owned.keys()])
 			else:
 				rewards.append([g.stage,g.elapsed,g.hp,g.choices[pick]])
-				g.choose(pick)
+				pick_for_comparison(g, pick)
 				entry = g.elapsed
 		if g.phase in [Game.Phase.VICTORY,Game.Phase.DEFEAT]: break
 	print("RESULT ",JSON.stringify({"seed":int(args[1]),"phase":g.phase,"elapsed":g.elapsed,"stage":g.stage,"picks":picks,"bosses":bosses,"rewards":rewards,"samples":samples,"timeout":g.phase not in [Game.Phase.VICTORY,Game.Phase.DEFEAT]}))

@@ -65,6 +65,6 @@
 
 `godot --headless --path . --script res://smoke_test.gd` 已通过，覆盖共享暴击、九段血线、重叠多束、附伤去重、派生攻击不触发、回程永久排除原目标、火焰共享间隔及原有装备／升级／多武器回归。
 
-`godot --path . --script res://balance/migration/preview.gd` 检查全部卡面说明的宽度并保存两张实际画面至 /tmp；选卡与 TAB 状态界面已查看。
+`godot --path . --script res://balance/migration/preview.gd` 检查全部中英文效果文字的排版，并把选卡、替换武器和 Tab 面板的两套截图保存到 /tmp。
 
 传入修改前的完整项目目录运行 `python3 balance/migration/compare.py /path/to/before`，再运行 `python3 balance/migration/report.py > balance/migration/summary.json`。脚本默认使用 macOS 的 /Applications/Godot.app/Contents/MacOS/Godot；其他环境需修改该路径。对照脚本会将相同的 boss.gd、run.gd 测试入口复制到基线目录，因此请使用独立快照。报告脚本验证当前源文件哈希，避免误把旧测试数据当作新代码结果。

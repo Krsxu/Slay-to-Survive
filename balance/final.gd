@@ -18,17 +18,17 @@ func _initialize() -> void:
 		g.step(1.0/60,direction)
 		if g.phase in [Game.Phase.REWARD,Game.Phase.LEVEL]:
 			var pick := 0
-			for preferred in [118,68,182,395,114,331,4,12,330,245,2,153,51,1,25,108,313,11,494,48,150,244,28,618,104,224]:
+			for preferred in [118,68,182,395,114,331,4,12,330,245,2,153,51,1,25,108,313,11,494,48,150,244,618,104,224]:
 				if preferred in g.choices and not random_pick:
 					pick = g.choices.find(preferred)
 					break
 			if g.phase==Game.Phase.LEVEL:
 				picks.append([g.stage,g.elapsed,g.elapsed-entry,g.choices[pick]])
-				g.choose(pick)
+				take_offer(g, pick)
 				if g.boss:bosses.append([g.stage,g.elapsed,g.elapsed-entry,g.hp,g.xp])
 			else:
 				rewards.append([g.stage,g.elapsed,g.hp])
-				g.choose(pick)
+				take_offer(g, pick)
 				entry=g.elapsed
 		if g.phase in [Game.Phase.DEFEAT,Game.Phase.VICTORY]:break
 	print("RESULT ",JSON.stringify([args,g.phase,g.elapsed,picks,bosses,rewards,g.stage]))

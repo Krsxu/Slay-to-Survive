@@ -12,65 +12,14 @@ msgstr "WASD  Move     Space  Dash     Tab  Inventory"
 msgid "状态与道具"
 msgstr "Stats and Inventory"
 
-msgid "生命 %d / %d"
-msgstr "HP %d / %d"
-
-msgid "攻击力 %.2f"
-msgstr "Attack %.2f"
-
-msgid "射速 %.2f"
-msgstr "Fire rate %.2f"
-
-msgid "移速 %d"
-msgstr "Speed %d"
-
 msgid "等级 %d"
 msgstr "Level %d"
-
-msgid "击杀 %d"
-msgstr "Kills %d"
-
-msgid "第 %d / 3 层　·　本层升级 %d / %d"
-msgstr "Floor %d / 3   ·   Upgrades this floor %d / %d"
 
 msgid "手枪"
 msgstr "Pistol"
 
-msgid "武器 %d/%d：%s"
-msgstr "Weapons %d/%d: %s"
-
-msgid "攻击力 %.2f × (1 + 通用增伤 %.0f%%) = %.2f；专项增伤同区相加"
-msgstr "Attack %.2f × (1 + %.0f%% damage bonus) = %.2f. Weapon bonuses add to this bonus."
-
-msgid "主攻击暴击 ×2；同轮同敌首中触发特效，回程与碎片无命中特效"
-msgstr "Critical hits deal double damage. Only the first main hit per foe rolls effects. Returns and shards trigger none."
-
-msgid "道具 %d 件　普通 %d · 稀有 %d · 传说 %d"
-msgstr "%d items    Common %d · Rare %d · Legendary %d"
-
 msgid "Q / E 翻页　·　TAB 或 ESC 关闭"
 msgstr "Q / E  Page     Tab or Esc  Close"
-
-msgid "每次接触 %.2f；每颗对同敌间隔 ≥0.50 秒"
-msgstr "%.2f per contact, once per orbital per foe every 0.50s"
-
-msgid "每段 %.2f × %d 束；蓄力 %.2f 秒 + 9 段喷射"
-msgstr "%.2f per pulse × %d beams, %.2fs charge + 9 pulses"
-
-msgid "每次 %.2f × %d 束；间隔 %.2f 秒"
-msgstr "%.2f × %d beams every %.2fs"
-
-msgid "每跳 %.2f～%.2f × %d 环；蓄力 %.2f 秒"
-msgstr "%.2f–%.2f per tick × %d rings, %.2fs charge"
-
-msgid "挥砍 %.2f × %d 段；间隔 %.2f 秒%s"
-msgstr "%.2f × %d swings every %.2fs%s"
-
-msgid "，另发剑气"
-msgstr " + blade wave"
-
-msgid "每发 %.2f × %d 发；间隔 %.2f 秒"
-msgstr "%.2f × %d shots every %.2fs"
 
 msgid "武器 %d/%d　%s"
 msgstr "Weapons %d/%d   %s"
@@ -90,35 +39,11 @@ msgstr "Upgrades %d / %d"
 msgid "TAB 状态与道具"
 msgstr "Tab  Inventory"
 
-msgid "半伤碎片 %d → 4 枚"
-msgstr "Half-damage shards: %d → 4"
-
-msgid "激光和近战对周围敌人造成 150% 伤害"
-msgstr "Beams and melee splash for 150%"
-
-msgid "手枪每秒 %.2f → %.2f 次攻击"
-msgstr "Pistol: %.2f → %.2f attacks/s"
-
-msgid "每秒移动 %d → %d 像素"
-msgstr "Move speed: %d → %d px/s"
-
-msgid "当前攻击力 %.2f → %.2f"
-msgstr "Attack: %.2f → %.2f"
-
-msgid "手枪每次 %d → %d 发"
-msgstr "Pistol: %d → %d shots per attack"
-
-msgid "通用增伤 %+.0f%% → %+.0f%%"
-msgstr "Damage bonus: %+.0f%% → %+.0f%%"
-
-msgid "血线蓄力 %.2f → %.2f 秒"
-msgstr "Blood Beam charge: %.2f → %.2fs"
-
 msgid "首领奖励"
 msgstr "Boss Reward"
 
-msgid "升级 · 选择道具"
-msgstr "Choose an Upgrade"
+msgid "升级"
+msgstr "Upgrade"
 
 msgid "第 %d 层已清除"
 msgstr "Floor %d cleared"
@@ -128,21 +53,6 @@ msgstr "Floor %d   ·   Heal %d HP"
 
 msgid "可领取的传说道具已领完，跳过以继续"
 msgstr "No more legendary rewards. Skip to continue."
-
-msgid "取舍"
-msgstr "Trade-off"
-
-msgid "命中规则  [按住 Shift]"
-msgstr "Hit rules  [hold Shift]"
-
-msgid "一次攻击打中同一敌人多次，只在第一下判定命中特效和暴击。"
-msgstr "Each attack rolls on-hit effects and criticals only once per enemy, even if it hits repeatedly."
-
-msgid "碎片避开原目标。回程对每个敌人最多打一次。两者都不暴击，也不触发命中特效。"
-msgstr "Shards skip the original target. Returns hit each foe once. Neither can crit or trigger on-hit effects."
-
-msgid "同一次攻击的同种爆炸、雷链或溅射只伤同一敌人一次。火焰重叠时取最高伤害。"
-msgstr "Each blast, chain or splash effect hits each foe once per attack. Overlapping fires use the strongest hit."
 
 msgid "跳过奖励  [X]"
 msgstr "Skip reward  [X]"
@@ -162,521 +72,179 @@ msgstr "Play again  [R]"
 msgid "疾风符"
 msgstr "Wind Charm"
 
-msgid "射速 +0.7"
-msgstr "Fire rate +0.7"
-
 msgid "碎岩印"
 msgstr "Stone Seal"
-
-msgid "攻击力 +1"
-msgstr "Attack +1"
-
-msgid "踏云靴"
-msgstr "Cloud Boots"
-
-msgid "移速 +0.3"
-msgstr "Move speed +0.3"
 
 msgid "厚土心"
 msgstr "Earthheart"
 
-msgid "生命上限 +33，同时回复 33 点生命"
-msgstr "Gain 33 max HP and heal 33 HP"
-
 msgid "轻身菇"
 msgstr "Feathercap"
-
-msgid "射速 +1.7，移速 +0.3"
-msgstr "Fire rate +1.7, move speed +0.3"
-
-msgid "攻击力 −0.4"
-msgstr "Attack −0.4"
 
 msgid "沉石菇"
 msgstr "Stonecap"
 
-msgid "生命上限 +33，攻击力 +1"
-msgstr "Max HP +33, attack +1"
-
-msgid "移速 −0.2"
-msgstr "Move speed −0.2"
-
 msgid "脂膏罐"
 msgstr "Tallow Jar"
-
-msgid "生命上限 +66"
-msgstr "Max HP +66"
 
 msgid "环光石"
 msgstr "Halo Stone"
 
-msgid "生命上限 +33，攻击力 +0.2"
-msgstr "Max HP +33, attack +0.2"
-
-msgid "移速 +0.3，射速 +0.5"
-msgstr "Move speed +0.3, fire rate +0.5"
-
 msgid "蚀骨尘"
 msgstr "Venom Dust"
-
-msgid "击中时有 35% 概率使敌人中毒"
-msgstr "35% chance to poison on hit"
-
-msgid "2 秒共造成 3 点伤害"
-msgstr "Deals 3 damage over 2s"
 
 msgid "滞足泥"
 msgstr "Tar"
 
-msgid "击中时有 35% 概率使敌人减速"
-msgstr "35% chance to slow on hit"
-
-msgid "移速减半 3 秒，首领免疫"
-msgstr "Half speed for 3s, except bosses"
-
 msgid "乱心钉"
 msgstr "Mind Spike"
-
-msgid "击中时有 25% 概率使敌人乱走"
-msgstr "25% chance to confuse on hit"
-
-msgid "持续 2 秒，首领免疫"
-msgstr "Lasts 2s, except bosses"
 
 msgid "惑目纱"
 msgstr "Charm Veil"
 
-msgid "击中时有 20% 概率让敌人攻击同伴"
-msgstr "20% chance to turn foes on allies"
-
 msgid "惊惶香"
 msgstr "Dread Incense"
-
-msgid "击中时有 20% 概率吓跑敌人"
-msgstr "20% chance to scare foes on hit"
 
 msgid "猎印"
 msgstr "Hunter's Mark"
 
-msgid "击中敌人后标记它 3 秒"
-msgstr "Hits mark enemies for 3s"
-
-msgid "被标记的敌人多受 20% 伤害"
-msgstr "Marked enemies take +20% damage"
-
 msgid "破甲"
 msgstr "Sunder"
-
-msgid "每次攻击有 15% 概率暴击"
-msgstr "15% chance to land a critical hit"
-
-msgid "暴击造成双倍伤害"
-msgstr "Critical hits deal double damage"
 
 msgid "天罚"
 msgstr "Smite"
 
-msgid "击中时有 10% 概率落下圣光"
-msgstr "10% chance to call down light on hit"
-
-msgid "对该敌人追加 3.5 点伤害"
-msgstr "Deals 3.5 extra damage to that foe"
-
 msgid "爆裂芯"
 msgstr "Blast Core"
-
-msgid "击中时有 20% 概率引发爆炸"
-msgstr "20% chance to explode on hit"
-
-msgid "爆炸伤害为这次攻击的 150%"
-msgstr "Blast deals 150% attack damage"
 
 msgid "粘雷"
 msgstr "Sticky Bomb"
 
-msgid "击中时有 20% 概率粘上炸弹"
-msgstr "20% chance to attach a bomb"
-
-msgid "0.55 秒后爆炸，造成 150% 攻击伤害"
-msgstr "Explodes after 0.55s for 150% damage"
-
 msgid "余烬"
 msgstr "Embers"
-
-msgid "击中时有 15% 概率留下火焰 2 秒"
-msgstr "15% chance to leave fire for 2s"
-
-msgid "每 0.4 秒造成 40% 攻击伤害"
-msgstr "Deals 40% attack damage every 0.4s"
 
 msgid "凝霜"
 msgstr "Frostfall"
 
-msgid "击杀时冻住倒下敌人周围的敌人"
-msgstr "Kills freeze nearby enemies"
-
-msgid "冻结 2 秒，首领免疫"
-msgstr "Frozen for 2s, except bosses"
-
 msgid "雷链"
 msgstr "Chain Lightning"
-
-msgid "击中后，闪电最多再跳向 2 个敌人"
-msgstr "Hits arc to up to 2 other foes"
-
-msgid "每跳造成这次攻击 100% 的伤害"
-msgstr "Each arc deals 100% attack damage"
-
-msgid "归巢矢"
-msgstr "Homing Arrow"
-
-msgid "子弹在飞行中追踪目标"
-msgstr "Shots track a target in flight"
-
-msgid "目标消失后自动换目标"
-msgstr "They seek a new foe if it is lost"
 
 msgid "穿云箭"
 msgstr "Piercing Arrow"
 
-msgid "子弹穿透，后续伤害每次 −15%"
-msgstr "Shots pierce, losing 15% per foe"
-
-msgid "激光与环绕增伤 +15%"
-msgstr "Beam and orbital damage +15%"
-
 msgid "弹石"
 msgstr "Ricochet Stone"
-
-msgid "激光可折射，子弹可弹墙"
-msgstr "Beams refract, shots bounce off walls"
-
-msgid "近战击退更强，环绕半径更大"
-msgstr "More melee knockback, wider orbits"
 
 msgid "回风镖"
 msgstr "Boomerang"
 
-msgid "弹体和激光折返，回程造成半伤"
-msgstr "Shots and beams return for half damage"
-
-msgid "近战与环绕增伤 +10%"
-msgstr "Melee and orbital damage +10%"
-
 msgid "双生瞳"
 msgstr "Twin Eyes"
-
-msgid "每次攻击多发 1 发"
-msgstr "Fire 1 extra shot per attack"
-
-msgid "射速降低 20%"
-msgstr "Fire rate reduced by 20%"
 
 msgid "斜瞳"
 msgstr "Crooked Eye"
 
-msgid "双发只瞄准一敌时，副弹偏转 45°"
-msgstr "With 2 shots at 1 foe, one veers 45°"
-
 msgid "逐浪"
 msgstr "Tidecaller"
-
-msgid "射速 +0.5"
-msgstr "Fire rate +0.5"
-
-msgid "命中时把敌人推开"
-msgstr "Hits push enemies away"
 
 msgid "断首"
 msgstr "Execution"
 
-msgid "击中时有 15% 概率直接击杀"
-msgstr "15% chance to kill a foe on hit"
-
-msgid "对精英有效，首领免疫"
-msgstr "Works on elites. Bosses are immune"
-
 msgid "石肤"
 msgstr "Stone Skin"
-
-msgid "受到的伤害减半"
-msgstr "Take half damage"
-
-msgid "定神"
-msgstr "Steady Nerves"
-
-msgid "受击无敌时间 +1 秒"
-msgstr "Gain 1s more immunity after a hit"
 
 msgid "三目"
 msgstr "Third Eye"
 
-msgid "每次攻击多发 2 发"
-msgstr "Fire 2 extra shots per attack"
-
-msgid "射速降低 49%"
-msgstr "Fire rate reduced by 49%"
-
 msgid "四目"
 msgstr "Fourth Eye"
-
-msgid "每次攻击多发 3 发"
-msgstr "Fire 3 extra shots per attack"
-
-msgid "射速降低 58%"
-msgstr "Fire rate reduced by 58%"
 
 msgid "崩解"
 msgstr "Shatter"
 
-msgid "命中时分出 2 枚半伤碎片"
-msgstr "Hits split into 2 half-damage shards"
-
-msgid "激光和近战改为对周围敌人造成半伤"
-msgstr "Beams and melee splash for 50%"
-
 msgid "碎星"
 msgstr "Starburst"
-
-msgid "命中时分出 3 枚半伤碎片"
-msgstr "Hits split into 3 half-damage shards"
-
-msgid "激光和近战改为对周围敌人造成全伤"
-msgstr "Beams and melee splash for 100%"
 
 msgid "贯日"
 msgstr "Sunbeam"
 
-msgid "激光穿过沿途所有敌人"
-msgstr "A beam pierces all foes in its path"
-
-msgid "基础间隔 0.2 秒"
-msgstr "Base interval: 0.2s"
-
 msgid "蓄势"
 msgstr "Power Shot"
-
-msgid "蓄满后发射一枚 3.5 倍伤害的子弹"
-msgstr "Charge a shot for 3.5× damage"
-
-msgid "基础蓄力 0.75 秒"
-msgstr "Base charge time: 0.75s"
 
 msgid "剑罡"
 msgstr "Windblade"
 
-msgid "自动近战挥砍"
-msgstr "Swing at nearby enemies"
-
-msgid "附带远程剑气"
-msgstr "Each swing also fires a blade wave"
-
 msgid "浮石"
 msgstr "Orbit Stone"
-
-msgid "石块沿内圈旋转，撞伤敌人"
-msgstr "A stone circles close, hitting foes"
-
-msgid "基础接触伤害 6"
-msgstr "Base contact damage: 6"
 
 msgid "缚带"
 msgstr "Binding Orb"
 
-msgid "接触伤害 4，减速 50%"
-msgstr "Deals 4 damage and slows by 50%"
-
-msgid "持续 0.8 秒，首领免疫减速"
-msgstr "Slow lasts 0.8s, except on bosses"
-
 msgid "祭刃"
 msgstr "Ritual Dagger"
-
-msgid "匕首沿外圈快速旋转，割伤敌人"
-msgstr "A fast dagger circles the outer orbit"
-
-msgid "基础接触伤害 8"
-msgstr "Base contact damage: 8"
 
 msgid "守灵"
 msgstr "Warden Orb"
 
-msgid "环绕物可以挡下靠近的敌箭"
-msgstr "Orbitals intercept nearby arrows"
-
-msgid "所有环绕物合计每秒挡 1 支"
-msgstr "All orbitals share 1 block per second"
-
 msgid "副炮"
 msgstr "Side Cannon"
-
-msgid "每秒额外发射一道激光"
-msgstr "Fires an extra beam every second"
-
-msgid "不占武器位"
-msgstr "Uses no weapon slot"
 
 msgid "护身符"
 msgstr "Ward"
 
-msgid "每层抵挡一次伤害"
-msgstr "Block one hit per floor"
-
 msgid "背水"
 msgstr "Last Stand"
-
-msgid "生命降至 33 点或更低时"
-msgstr "While at 33 HP or less"
-
-msgid "增伤 +40%，移速 +0.3"
-msgstr "Damage +40%, move speed +0.3"
 
 msgid "愈战"
 msgstr "Battle Scars"
 
-msgid "每次受伤，攻击力增加 0.5"
-msgstr "Gain 0.5 attack each time you take damage"
-
-msgid "本局最多增加 6 点"
-msgstr "Up to +6 attack this run"
-
 msgid "连击"
 msgstr "Combo"
-
-msgid "每次击中一个敌人，增伤 +5%"
-msgstr "Gain +5% damage for each foe hit"
-
-msgid "最多 +50%，受伤后清零"
-msgstr "Up to +50%. Resets on taking damage"
 
 msgid "残血"
 msgstr "Blood Debt"
 
-msgid "每损失 17 点生命"
-msgstr "For every 17 HP missing"
-
-msgid "攻击力增加 0.4"
-msgstr "Gain 0.4 attack"
-
-msgid "乱数"
-msgstr "Wild Card"
-
-msgid "随机调整攻击力、射速和移速"
-msgstr "Roll attack, fire rate and move speed"
-
-msgid "其中两项提高，一项降低"
-msgstr "Two stats rise and one falls"
-
 msgid "再生"
 msgstr "Rebirth"
-
-msgid "阵亡时复活一次"
-msgstr "Revive once on death"
-
-msgid "复活后有 50 点生命"
-msgstr "Return with 50 HP"
 
 msgid "沃土"
 msgstr "Rich Soil"
 
-msgid "增伤 +30%，生命上限 +33"
-msgstr "Damage +30%, max HP +33"
-
 msgid "血线"
 msgstr "Blood Beam"
-
-msgid "蓄力瞄准，朝同一方向射出 9 段激光"
-msgstr "Charge, then fire 9 pulses in one direction"
-
-msgid "目标死亡后仍沿原方向射击"
-msgstr "Keeps firing even if the target dies"
 
 msgid "日轮"
 msgstr "Sun Ring"
 
-msgid "蓄力后射出逐渐扩大的光环"
-msgstr "Charge and launch an expanding ring"
-
-msgid "环边碰到敌人时造成伤害"
-msgstr "Its rim damages enemies on contact"
-
 msgid "断岳"
 msgstr "Cleave"
-
-msgid "横扫半径 76 px"
-msgstr "Swing in a 76 px radius"
-
-msgid "每段造成 3.25 倍伤害"
-msgstr "Each swing deals 3.25× damage"
 
 msgid "双星"
 msgstr "Twin Stars"
 
-msgid "两颗星绕身旋转，撞伤敌人"
-msgstr "Two stars orbit you and strike foes"
-
-msgid "敌近时收拢，敌远时向外展开"
-msgstr "Orbits shrink near foes, widen at range"
-
 msgid "至臻"
 msgstr "Ascendance"
 
-msgid "攻击力 +1，增伤 +60%"
-msgstr "Attack +1, damage +60%"
-
-msgid "生命上限 +33"
-msgstr "Max HP +33"
-
-msgid "圣辉"
-msgstr "Radiance"
-
-msgid "攻击力 +0.5，获得光环"
-msgstr "Attack +0.5 and gain an aura"
-
-msgid "每 0.5 秒灼伤附近敌人"
-msgstr "Scorches nearby enemies every 0.5s"
+msgid "高压锅"
+msgstr "Pressure Cooker"
 
 msgid "骤雨"
 msgstr "Downpour"
 
-msgid "射速翻倍"
-msgstr "Double your fire rate"
-
-msgid "通用增伤减少 50 个百分点"
-msgstr "Subtract 50 points from damage bonus"
-
 msgid "轰山"
 msgstr "Blast Shot"
-
-msgid "蓄力发射爆炸弹，近身爆炸自伤 17"
-msgstr "Charge an explosive shot. Self-hit: 17"
-
-msgid "仅这把武器的攻击力 +40"
-msgstr "Only this weapon gains +40 attack"
 
 msgid "巨力"
 msgstr "Titan Grip"
 
-msgid "增伤 +70%，射速降低 40%"
-msgstr "Damage +70%, fire rate reduced by 40%"
-
-msgid "击杀时，多出的伤害转给最近的敌人"
-msgstr "Excess damage hits the nearest foe on kill"
-
 msgid "凶兆"
 msgstr "Dark Omen"
-
-msgid "增伤 +30%"
-msgstr "Damage +30%"
-
-msgid "击杀 25% 概率回复 5 HP"
-msgstr "Kills have a 25% chance to heal 5 HP"
 
 msgid "全部"
 msgstr "All"
 
 msgid "武器"
-msgstr "Weapons"
+msgstr "Weapon"
 
 msgid "核心"
 msgstr "Core"
@@ -792,8 +360,221 @@ msgstr "Broodmother"
 msgid "守门者"
 msgstr "Gatekeeper"
 
-msgid "，"
-msgstr ", "
+msgid "攻速 +0.7。"
+msgstr "Attack speed +0.7."
 
-msgid "："
-msgstr ": "
+msgid "基础攻击力 +1。"
+msgstr "Base attack +1."
+
+msgid "生命上限 +33，回复 33 点生命。"
+msgstr "Gain 33 max HP and heal 33 HP."
+
+msgid "攻速 +1.7，移速 +0.3，基础攻击力 −0.4。"
+msgstr "Attack speed +1.7, move speed +0.3, base attack −0.4."
+
+msgid "生命上限 +33，基础攻击力 +1，移速 −0.2。"
+msgstr "Max HP +33, base attack +1, move speed −0.2."
+
+msgid "生命上限 +66，移速 −0.2。"
+msgstr "Max HP +66, move speed −0.2."
+
+msgid "生命上限 +33，基础攻击力 +0.2，移速 +0.3，攻速 +0.5。"
+msgstr "Max HP +33, base attack +0.2, move speed +0.3, attack speed +0.5."
+
+msgid "命中有 35% 概率使敌人中毒，2 秒内造成 3 点伤害。"
+msgstr "Hits have a 35% chance to poison for 3 damage over 2s."
+
+msgid "命中有 35% 概率使敌人减速 50%，持续 3 秒，首领免疫。"
+msgstr "Hits have a 35% chance to slow foes by 50% for 3s. Bosses are immune."
+
+msgid "命中有 25% 概率使敌人乱走 2 秒，首领免疫。"
+msgstr "Hits have a 25% chance to confuse foes for 2s. Bosses are immune."
+
+msgid "命中有 20% 概率使敌人攻击同伴 2 秒，首领免疫。"
+msgstr "Hits have a 20% chance to turn foes on their allies for 2s. Bosses are immune."
+
+msgid "命中有 20% 概率使敌人逃跑 2 秒，首领免疫。"
+msgstr "Hits have a 20% chance to make foes flee for 2s. Bosses are immune."
+
+msgid "命中后标记敌人 3 秒，使其受到的伤害提高 20%。"
+msgstr "Mark foes on hit. Marked foes take 20% more damage for 3s."
+
+msgid "主攻击暴击率 +15%。"
+msgstr "Main attack crit chance +15%."
+
+msgid "命中有 10% 概率追加 3.5 点圣光伤害。"
+msgstr "Hits have a 10% chance to deal 3.5 extra holy damage."
+
+msgid "命中有 20% 概率爆炸，造成该次攻击 150% 的伤害。"
+msgstr "Hits have a 20% chance to explode for 150% of the hit's damage."
+
+msgid "命中有 20% 概率附着炸弹，0.55 秒后造成该次攻击 150% 的范围伤害。"
+msgstr "Hits have a 20% chance to plant a bomb. After 0.55s it blasts for 150% of the hit's damage."
+
+msgid "命中有 15% 概率留下火焰，持续 2 秒，每 0.4 秒造成该次攻击 40% 的伤害。"
+msgstr "Hits have a 15% chance to leave fire for 2s. It deals 40% of the hit's damage every 0.4s."
+
+msgid "击杀时冻结附近敌人 2 秒，首领免疫。"
+msgstr "Kills freeze nearby foes for 2s. Bosses are immune."
+
+msgid "命中后闪电最多再跳向 2 个敌人，每跳造成该次攻击 100% 的伤害。"
+msgstr "Hits chain lightning to up to 2 more foes for 100% of the hit's damage each."
+
+msgid "子弹穿透，每次穿透伤害降低 15%。激光和环绕伤害加成 +15%。"
+msgstr "Bullets pierce, losing 15% damage per hit. Laser and orbital damage bonus +15%."
+
+msgid "子弹弹墙，激光折射，近战击退增强，环绕半径增大。"
+msgstr "Bullets bounce, lasers refract, melee pushes farther and orbitals reach farther."
+
+msgid "弹体和激光折返，回程造成半伤。近战和环绕伤害加成 +10%。"
+msgstr "Shots and lasers return for half damage. Melee and orbital damage bonus +10%."
+
+msgid "同时攻击的方向 +1，攻速降低 20%。"
+msgstr "+1 attack direction. Attack speed −20%."
+
+msgid "同时攻击的方向 +1。双发瞄准同一目标时，副方向偏转 45°。"
+msgstr "+1 attack direction. When aiming twice at one foe, the second direction veers 45°."
+
+msgid "攻速 +0.5，命中时击退敌人。"
+msgstr "Attack speed +0.5. Hits knock foes back."
+
+msgid "命中有 15% 概率秒杀普通或精英敌人。"
+msgstr "Hits have a 15% chance to instantly kill a normal or elite foe."
+
+msgid "受到的伤害减半。"
+msgstr "Take half damage."
+
+msgid "同时攻击的方向 +2，攻速降低 49%。"
+msgstr "+2 attack directions. Attack speed −49%."
+
+msgid "同时攻击的方向 +3，攻速降低 58%。"
+msgstr "+3 attack directions. Attack speed −58%."
+
+msgid "命中分出 2 枚半伤碎片。激光和近战改为半伤溅射。"
+msgstr "Hits split into 2 half-damage shards. Lasers and melee deal half-damage splash instead."
+
+msgid "命中分出 3 枚半伤碎片。激光和近战改为全伤溅射。"
+msgstr "Hits split into 3 half-damage shards. Lasers and melee deal full-damage splash instead."
+
+msgid "发射贯穿敌人的激光，基础间隔 0.2 秒。"
+msgstr "Fire a piercing laser with a base interval of 0.2s."
+
+msgid "蓄力后发射 3.5 倍伤害的子弹，基础蓄力 0.75 秒。"
+msgstr "Charge for a base 0.75s to fire a shot for 3.5× damage."
+
+msgid "挥剑斩向前方，同时发出一道剑气。"
+msgstr "Slash forward and launch a blade wave."
+
+msgid "石块沿内圈旋转，基础接触伤害为 6。"
+msgstr "A stone circles close, dealing 6 base contact damage."
+
+msgid "环绕触碰造成 4 点基础伤害，并使敌人减速 50%，持续 0.8 秒。首领免疫减速。"
+msgstr "Orbits for 4 base contact damage and slows by 50% for 0.8s. Bosses are immune to the slow."
+
+msgid "匕首沿外圈快速旋转，基础接触伤害为 8。"
+msgstr "A dagger circles the outer orbit, dealing 8 base contact damage."
+
+msgid "所有环绕物合计每秒可挡 1 支敌箭。"
+msgstr "Your orbitals can block 1 enemy arrow per second in total."
+
+msgid "每秒额外发射一道激光。"
+msgstr "Fire an extra laser every second."
+
+msgid "每层抵挡一次伤害。"
+msgstr "Block one hit per floor."
+
+msgid "生命 ≤33 时，伤害加成 +40%，移速 +0.3。"
+msgstr "At 33 HP or less, damage bonus +40% and move speed +0.3."
+
+msgid "每次受伤基础攻击力 +0.5，本局最多 +6。"
+msgstr "Gain 0.5 base attack when hit, up to +6 per run."
+
+msgid "命中敌人时伤害加成 +5%，最多 +50%，受伤清零。"
+msgstr "Hits grant +5% damage bonus, up to +50%. Resets when hurt."
+
+msgid "每缺少 17 点生命，基础攻击力 +0.4。"
+msgstr "Gain 0.4 base attack per 17 missing HP."
+
+msgid "阵亡时复活一次，恢复至 50 点生命。"
+msgstr "Revive once with 50 HP."
+
+msgid "伤害加成 +30%，生命上限 +33，移速 +0.3，攻速 +0.5。"
+msgstr "Damage bonus +30%, max HP +33, move speed +0.3, attack speed +0.5."
+
+msgid "蓄力后锁定方向，连续发射 9 段激光。"
+msgstr "Charge, then release 9 laser pulses in a locked direction."
+
+msgid "蓄力后发射扩大的光环，环边触敌造成伤害。"
+msgstr "Charge to release an expanding ring that damages foes at its edge."
+
+msgid "向前突刺，刺穿沿途敌人，每段造成 3.25 倍伤害。"
+msgstr "Thrust forward and pierce foes in a line for 3.25× damage per strike."
+
+msgid "两颗星环绕撞击敌人，敌近时收拢，敌远时展开。"
+msgstr "Two orbiting stars strike foes, drawing in or spreading out to reach them."
+
+msgid "基础攻击力 +1，伤害加成 +60%，生命上限 +33。"
+msgstr "Base attack +1, damage bonus +60%, max HP +33."
+
+msgid "附近敌人每秒叠 1 层灼烧，可无限叠加。每层每秒造成你生命上限 2% 的伤害，持续 2 秒，叠层时刷新。"
+msgstr "Nearby foes gain a burn stack each second. Each deals 2% of your max HP/s for 2s. Stacks refresh duration."
+
+msgid "攻速翻倍，伤害加成减少 50 个百分点。"
+msgstr "Double attack speed. Reduce damage bonus by 50 percentage points."
+
+msgid "蓄力发射爆炸弹。该武器基础攻击力 +40。"
+msgstr "Charge to fire an explosive round. This weapon gains 40 base attack."
+
+msgid "伤害加成 +70%，攻速降低 40%。击杀时将溢出伤害转给最近的敌人。"
+msgstr "Damage bonus +70%, attack speed −40%. On kill, excess damage hits the nearest foe."
+
+msgid "伤害加成 +30%，击杀时有 25% 概率回复 5 点生命。"
+msgstr "Damage bonus +30%. Kills have a 25% chance to heal 5 HP."
+
+msgid "基础攻击力"
+msgstr "Base attack"
+
+msgid "伤害加成"
+msgstr "Damage bonus"
+
+msgid "攻速"
+msgstr "Attack speed"
+
+msgid "生命"
+msgstr "HP"
+
+msgid "移速"
+msgstr "Move speed"
+
+msgid "暴击率"
+msgstr "Crit chance"
+
+msgid "暴击伤害"
+msgstr "Crit damage"
+
+msgid "全能吸血"
+msgstr "Omnivamp"
+
+msgid "强化"
+msgstr "Upgrade"
+
+msgid "已选升级"
+msgstr "Selected upgrades"
+
+msgid "自动向附近的敌人射击。"
+msgstr "Automatically fire at nearby foes."
+
+msgid "选择要换下的武器"
+msgstr "Choose a weapon to replace"
+
+msgid "装上%s"
+msgstr "Equip %s"
+
+msgid "返回  [Esc]"
+msgstr "Back  [Esc]"
+
+msgid "尚未选择升级"
+msgstr "No upgrades selected"
+
+msgid "Tab / Esc 关闭"
+msgstr "Tab / Esc  Close"

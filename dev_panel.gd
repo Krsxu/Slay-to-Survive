@@ -11,7 +11,7 @@ const Items = preload("res://items.gd")
 @onready var level_button: Button = %Level
 
 
-const FILTERS := ["全部", "武器", "核心", "机制", "属性", "已持有"]
+const FILTERS := ["全部", "武器", "强化", "已持有"]
 
 func _ready() -> void:
 	for label in FILTERS:
@@ -99,9 +99,9 @@ func refresh_details() -> void:
 	var id := selected_id()
 	var ended := game.phase in [Game.Phase.DEFEAT, Game.Phase.VICTORY]
 	var reward := game.phase == Game.Phase.REWARD
-	var weapons := PackedStringArray([tr("手枪")])
+	var weapons := PackedStringArray()
 	for weapon_id: int in game.weapon_cooldowns:
-		if weapon_id != 0: weapons.append(tr(Items.CARDS[weapon_id][0]))
+		weapons.append(tr("手枪") if weapon_id == 0 else tr(Items.CARDS[weapon_id][0]))
 	%Status.text = tr("第 %d 层　等级 %d　·　武器 %d/%d　%s") % [game.stage, game.level, weapons.size(), Items.WEAPON_LIMIT, " · ".join(weapons)]
 	level_button.disabled = game.phase != Game.Phase.PLAY or game.boss != null
 	level_button.text = "首领战中" if game.boss != null else "只升一级"
@@ -114,8 +114,8 @@ func refresh_details() -> void:
 		return
 	var data: Array = Items.CARDS[id]
 	%Title.text = data[0]
-	%Type.text = "%s　·　%s" % [tr(Items.TIERS[Items.tier(id)]), " · ".join(Array(Items.type_label(id).split(" · ")).map(func(part): return tr(part)))]
-	%Description.text = "\n".join(data.slice(1).map(func(line): return tr(line)))
+	%Type.text = "%s　·　%s" % [tr(Items.TIERS[Items.tier(id)]), tr(Items.type_label(id))]
+	%Description.text = tr(data[1])
 	if game.owned.has(id): add_button.text = "已持有"
 	elif not game.can_grant(id): add_button.text = "武器位已满"
 	elif ended: add_button.text = "本局已结束"
